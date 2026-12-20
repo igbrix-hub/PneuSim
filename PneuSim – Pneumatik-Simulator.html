@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PneuSim – Pneumatik-Simulator</title>
+<meta name="claude:search" content="Ein Pneumatik-Simulator für den Unterricht nach dem Vorbild von FluidSim. Schülerinnen und Schüler ziehen genormte Schaltzeichen nach DIN ISO 1219 auf eine Arbeitsfläche, verbinden sie mit Leitungen und testen die Schaltung in einer Live-Simulation mit Zylindern, Wegeventilen, Logik-, Strom-, Druck- und Zeitventilen. Weiße Zeichenfläche mit Punktraster, blaue Druckleitungen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f3,#0d1015);--paper:light-dark(#ffffff,#151920);--ink:light-dark(#111418,#e8ebf0);--sym:light-dark(#15191f,#dfe4eb);--muted:light-dark(#5b6370,#9aa3b1);--line:light-dark(#d6dae1,#2a313c);--blue:light-dark(#1747b5,#5b8cff);--tube0:light-dark(#9dbcf0,#3d5585);--red:#e4002b;--hi:light-dark(#fff3c4,#3a3315);--act:light-dark(#eaf1ff,#1b2540)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Archivo,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100vh;height:100dvh}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px 11px;cursor:pointer;min-height:36px}
+button:hover{border-color:var(--muted)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+select,input[type=text],input[type=number]{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:36px;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 14px;background:var(--paper);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;font-weight:800;font-stretch:112%;margin:0;line-height:1.05;letter-spacing:-.01em}
+header h1 span{color:var(--blue)}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sep{width:1px;height:28px;background:var(--line)}
+#modeBadge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--line)}
+#modeBadge.sim{background:var(--blue);color:#fff}
+.mwrap{position:relative}
+.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);min-width:300px;padding:6px;display:grid;gap:2px}
+.menu[hidden]{display:none}
+.menu button,.menu summary{border:0;background:none;text-align:left;width:100%;border-radius:6px;padding:8px 10px;min-height:38px;font-size:14.5px;cursor:pointer}
+.menu button:hover,.menu summary:hover{background:var(--act)}
+.menu summary{font-weight:400;list-style:none;display:flex;justify-content:space-between}.menu summary::-webkit-details-marker{display:none}
+.menu summary::after{content:"▸";color:var(--muted)}.menu details[open] summary::after{content:"▾"}
+.menu details{border:0}
+#exList{display:grid;gap:1px;padding:2px 0 4px 10px;border-left:2px solid var(--line);margin-left:12px}
+#exList button{font-size:13.5px;min-height:34px;padding:6px 8px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.menu small{color:var(--muted)}
+</style>
+<header>
+  <h1>Pneu<span>Sim</span></h1>
+  <span id="modeBadge">Bearbeiten</span>
+  <div class="grp">
+    <button id="bEdit" class="on" title="Schaltung aufbauen">✎ Bearbeiten</button>
+    <button id="bRun" class="pri" title="Simulation starten">▶ Simulation starten</button>
+    <button id="bPause" title="Simulation anhalten" disabled>❚❚ Pause</button>
+    <select id="speed" title="Simulationsgeschwindigkeit" style="width:auto"><option value="1">Tempo 1×</option><option value="0.5">Zeitlupe ½×</option><option value="0.2">Zeitlupe ⅕×</option></select>
+    <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="showP"> Druckwerte</label>
+  </div>
+  <div class="sep"></div>
+  <div class="grp">
+    <div class="mwrap"><button id="bMenu" aria-haspopup="true" aria-expanded="false">Datei ▾</button>
+      <div class="menu" id="menu" hidden>
+        <button data-m="new">Neue Schaltung</button>
+        <details id="exMenu"><summary>Beispiele</summary><div id="exList"></div></details>
+        <hr>
+        <button data-m="save">Speichern / Laden …</button>
+        <hr>
+        <button data-m="print">Drucken / als PDF …</button>
+        <button data-m="bom">Stückliste einfügen</button>
+        <hr>
+        <button data-m="lbl" id="mLbl">Kennzeichnung</button>
+        <button data-m="pfx">Kennbuchstaben anpassen …</button>
+        <hr>
+        <button data-m="prev" id="mPrev" hidden>Letzte Schaltung wiederherstellen</button>
+      </div>
+    </div>
+    <button id="bUndo" title="Rückgängig (Strg+Z)">↶ Rückgängig</button>
+    <button id="bZo" title="Verkleinern">−</button><button id="bZi" title="Vergrößern">+</button>
+    <button id="bSnd" title="Geräusche ein-/ausschalten" aria-pressed="true">Ton an</button>
+    <button id="bHelp">Hilfe</button>
+    <button id="bSide" aria-expanded="false" title="Eigenschaften ein-/ausblenden">Eigenschaften ▸</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:290px minmax(0,1fr);flex:1;min-height:0;position:relative}
+main.open{grid-template-columns:290px minmax(0,1fr) 320px}
+main:not(.open) #side{display:none}
+#sideTab{position:absolute;top:14px;right:0;z-index:5;writing-mode:vertical-rl;border-radius:8px 0 0 8px;padding:12px 7px;min-height:0;font-weight:700;font-size:13.5px;background:var(--paper);box-shadow:-2px 2px 10px rgba(0,0,0,.08)}
+main.open #sideTab{right:320px}
+footer{flex:none}
+#lib,#side{background:var(--paper);overflow:auto;border-right:1px solid var(--line)}
+#side{border-right:0;border-left:1px solid var(--line);padding:14px}
+#libHead{position:sticky;top:0;background:var(--paper);padding:10px 10px 8px;z-index:2;border-bottom:1px solid var(--line)}
+#libHead p{margin:0 0 6px;font-size:13px;color:var(--muted)}
+details{border-bottom:1px solid var(--line)}
+summary{padding:10px 12px;font-weight:700;cursor:pointer;font-size:14px}
+.item{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;align-items:center;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid var(--line);padding:6px 10px;background:none;min-height:52px;cursor:grab}
+.item:hover{background:var(--act)}
+.item svg{width:62px;height:42px}
+.item b{font-weight:700;color:var(--blue);margin-right:4px}
+.item span{font-size:12.5px;line-height:1.25}
+#stage{position:relative;overflow:auto;background:var(--bg)}
+#cv{display:block;touch-action:none;background-color:var(--paper);background-image:radial-gradient(var(--line) 1.1px,transparent 1.2px);user-select:none;-webkit-user-select:none}
+footer{height:34px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:13px;color:var(--muted);background:var(--paper);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer b{color:var(--ink)}
+@media(max-width:900px){body{overflow:auto;height:auto;display:block}main{grid-template-columns:1fr;height:auto}#lib{max-height:260px;border-right:0;border-bottom:1px solid var(--line)}#stage{height:70vh}#side{border-left:0;border-top:1px solid var(--line)}#sideTab{display:none}}
+/* SVG symbols */
+.s{stroke:var(--sym);stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.bx{fill:var(--paper)}.f{fill:var(--sym);stroke:none}.d{stroke-dasharray:4 3}
+.t{font:10.5px Archivo,sans-serif;fill:var(--sym);stroke:none}.sm{font-size:9.5px;fill:var(--muted)}.lbl{font:700 11px Archivo,sans-serif;fill:var(--blue)}
+.pv{font:700 10.5px Archivo,sans-serif;fill:#fff}.pvb{fill:var(--blue);stroke:none}
+.act-box{fill:var(--act)}
+.flow{stroke:var(--blue);stroke-width:2.4}.flowf{fill:var(--blue)}
+.sol.on{fill:#ffd400}.lamp.on{fill:#ffd400}.mush{fill:#e4002b;fill-opacity:.85}
+.pressed .s{stroke:var(--red)}.pressed .f{fill:var(--red)}
+.tube{fill:none;stroke:var(--sym);stroke-width:1.7;stroke-linejoin:round}
+.tube.sel{stroke:#f08a00;stroke-width:3}
+.tube-hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+#portMenu{position:fixed;z-index:40;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:8px;display:grid;gap:2px;width:290px}
+#portMenu[hidden]{display:none}
+#portMenu>b{font-size:14px;padding:2px 6px}#portMenu>small{font-size:12px;color:var(--muted);padding:0 6px 4px}
+#portMenu button{display:grid;grid-template-columns:28px 1fr 16px;align-items:center;gap:8px;text-align:left;border:0;background:none;padding:6px;min-height:40px;font-size:14px;border-radius:6px}
+#portMenu button:hover{background:var(--act)}#portMenu button.cur{background:var(--act);font-weight:600}
+#portMenu button small{color:var(--muted);font-weight:400}#portMenu i{font-style:normal;color:var(--blue);font-weight:700}
+.hov{fill:none;stroke:#f08a00;stroke-width:2.5}.hovt{fill:none;stroke:#f08a00;stroke-width:4;stroke-opacity:.55;stroke-linejoin:round}.hovj{fill:#f08a00;stroke:var(--paper);stroke-width:1.5}
+.blow{fill:none;stroke:var(--blue);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:3 4;animation:blow .35s linear infinite}
+@keyframes blow{to{stroke-dashoffset:-7}}
+.seg{fill:#f08a00;stroke:var(--paper);stroke-width:1.5}
+.hit{fill:transparent;stroke:none}
+.comp{cursor:move}.sim .comp{cursor:default}
+.sim [data-act],.sim .clk{cursor:pointer}
+.selbox{fill:none;stroke:#f08a00;stroke-width:1.4;stroke-dasharray:5 3}
+.port{fill:var(--paper);stroke:var(--blue);stroke-width:1.5;cursor:crosshair}
+.port:hover{fill:var(--blue);r:6}
+.jn{fill:var(--sym)}
+.ex{fill:none;stroke:var(--sym);stroke-width:1.4}
+.mark{stroke:var(--red);stroke-width:2}.mark.off{stroke:var(--muted);stroke-dasharray:3 2}
+.bomh{fill:var(--line);stroke:none}.bomt{font-weight:700}.bl{stroke-width:.8}
+.plab{font:9.5px Archivo,sans-serif;fill:var(--muted)}
+.held{fill:light-dark(#d9f2e3,#123222);stroke:#14965a}
+.wire{stroke:#f08a00;stroke-width:2;stroke-dasharray:6 4;fill:none}
+</style>
+<main>
+  <aside id="lib">
+    <div id="libHead">
+      <p>Bauteil anklicken oder auf die Fläche ziehen</p>
+      <input type="text" id="q" placeholder="Suchen, z. B. 5/2, Drossel, UND" aria-label="Bauteile durchsuchen">
+    </div>
+    <div id="libList"></div>
+  </aside>
+  <div id="empty" hidden><div><b>Neues Dokument</b>Links ein Bauteil anklicken oder auf die Fläche ziehen – oder unter „Datei → Beispiele“ eine fertige Schaltung öffnen.</div></div>
+  <div id="stage"><svg id="cv" xmlns="http://www.w3.org/2000/svg"><g id="world"></g></svg></div>
+  <aside id="side"></aside>
+  <button id="sideTab" aria-label="Eigenschaften ein-/ausblenden">Eigenschaften</button>
+</main>
+<footer id="foot"></footer>
+<div id="portMenu" hidden role="menu"></div>
+
+<style>
+#side h2{font-size:18px;line-height:1.15;margin:0 0 4px;font-weight:800}
+#side .nr{font-size:12px;color:var(--muted);margin-bottom:6px}
+#side .info{font-size:13.5px;margin:8px 0 12px;padding:10px;background:var(--bg);border-radius:8px}
+#side label.f{display:block;margin:10px 0 0;font-size:13px;font-weight:600}
+#side label.f small{font-weight:400;color:var(--muted)}
+#side input[type=range]{width:100%;accent-color:var(--blue);min-height:28px}
+#side .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+#side .chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;font-weight:600}
+#side .chk input{width:20px;height:20px;accent-color:var(--blue)}
+#live{margin-top:14px;font-size:13px}
+#live table{width:100%;border-collapse:collapse}#live td{padding:3px 4px;border-top:1px solid var(--line)}#live td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.legend{display:grid;gap:6px;font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:28px;height:0;border-top:3px solid;vertical-align:middle;margin-right:8px}
+#side ol{padding-left:20px;margin:6px 0;font-size:13.5px}#side ol li{margin:4px 0}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+.dlg.open{display:flex}
+.dlg>div{background:var(--paper);border-radius:12px;max-width:720px;width:100%;max-height:90vh;overflow:auto;padding:20px 22px}
+.dlg h3{margin:0 0 8px;font-size:22px;font-weight:800}
+.dlg textarea{width:100%;height:220px;font:12px ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+.dlg li{margin:5px 0}
+#pfxBody table{width:100%;border-collapse:collapse}#pfxBody td,#pfxBody th{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+#empty{position:absolute;z-index:3;top:0;bottom:0;left:290px;right:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#empty div{text-align:center;color:var(--muted);font-size:15px;max-width:360px;line-height:1.5}
+#empty[hidden]{display:none}main.open #empty{right:320px}@media(max-width:900px){#empty{display:none}}
+#empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
+.dlg>div.cfg{max-width:880px;padding:0;display:flex;flex-direction:column;overflow:hidden;max-height:92vh}
+.cfgHead{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:var(--blue);color:#fff;border-radius:12px 12px 0 0;position:sticky;top:0;z-index:2}
+.cfgHead h3{margin:0;font-size:18px;color:#fff}.cfgHead button{background:none;border:0;color:#fff;font-size:18px}
+#cfgBody{padding:14px 18px;display:grid;gap:12px;overflow:auto;min-height:0;flex:1}
+.cfgGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.cfgGrid{grid-template-columns:1fr}}
+#cfgBody fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 12px 12px;margin:0;display:grid;gap:8px;align-content:start}
+#cfgBody legend{font-weight:700;font-size:14px;padding:0 4px;color:var(--blue)}
+#cfgBody label{display:grid;gap:3px;font-size:13px;font-weight:600}
+#cfgBody label.ck{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+#cfgBody label.ck input{width:19px;height:19px;accent-color:var(--blue)}
+#cfgBody .dis{opacity:.45}
+#cfgBody .hint{font-size:12.5px;color:var(--muted);font-weight:400}
+#cfgBody table{width:100%;border-collapse:collapse;font-size:13.5px}#cfgBody td,#cfgBody th{padding:4px;text-align:left;border-bottom:1px solid var(--line)}
+#cfgBody td input{min-height:32px}
+.cfgFoot{display:flex;gap:12px;align-items:stretch;padding:12px 18px 14px;flex-wrap:wrap;border-top:1px solid var(--line)}
+#cfgPrev{flex:1;min-width:240px;min-height:90px;max-height:140px;border:1px solid var(--line);border-radius:8px;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:8px}
+#cfgPrev svg{max-width:100%;max-height:120px}
+.cfgBtns{display:flex;flex-direction:column;gap:8px;justify-content:flex-end;min-width:130px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px;font-size:13px;font-weight:600}
+.pgrid label{display:grid;gap:3px}.pgrid .pchk{display:flex;align-items:center;gap:8px;align-self:end;min-height:36px}.pchk input{width:20px;height:20px;accent-color:var(--blue)}
+#pPrev{margin-top:12px;background:#d9dde3;border-radius:8px;padding:12px;display:flex;justify-content:center}
+#pPrev svg{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2);max-width:100%;height:auto;max-height:52vh}
+</style>
+<div class="dlg" id="dlgSave"><div>
+  <h3>Speichern und Laden</h3>
+  <p style="margin:0 0 10px;font-size:14px">Die Schaltung wird automatisch in diesem Browser gespeichert. Zum Weitergeben: Text kopieren und z. B. in eine Datei oder E-Mail einfügen. Zum Laden: Text einfügen oder eine .json-Datei öffnen.</p>
+  <textarea id="jsonTxt" spellcheck="false" aria-label="Schaltung als Text"></textarea>
+  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button id="bCopy" class="pri">Text kopieren</button>
+    <button id="bFileSave" hidden>Als Datei speichern (.json)</button>
+    <button id="bLoadTxt">Aus Text laden</button>
+    <label style="display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer">Datei öffnen <input type="file" id="fileIn" accept=".json,application/json,text/plain" style="width:150px"></label>
+    <button id="bCloseSave" style="margin-left:auto">Schließen</button>
+  </div>
+  <p id="saveMsg" style="font-size:13px;color:var(--muted);min-height:1.2em"></p>
+</div></div>
+<div class="dlg" id="dlgPrint"><div style="max-width:980px">
+  <h3>Schaltplan drucken</h3>
+  <div class="pgrid">
+    <label>Titel<input type="text" id="pT" placeholder="z. B. Zweihandsteuerung"></label>
+    <label>Name<input type="text" id="pN"></label>
+    <label>Klasse<input type="text" id="pK"></label>
+    <label>Datum<input type="text" id="pD"></label>
+    <label>Format<select id="pO"><option value="l">A4 quer</option><option value="p">A4 hoch</option></select></label>
+    <label class="pchk"><input type="checkbox" id="pB" checked> Stückliste mit ausgeben</label>
+  </div>
+  <div id="pPrev"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <button id="bPrintFile" class="pri">Druckdatei speichern</button>
+    <button id="bSvgFile">Als Grafik speichern (SVG)</button>
+    <button id="bClosePrint" style="margin-left:auto">Schließen</button>
+  </div>
+  <p id="printMsg" style="font-size:13px;color:var(--muted);margin:10px 0 0">Die gespeicherte Druckdatei im Browser öffnen – der Druckdialog startet automatisch. Dort kann man auch „Als PDF speichern“ wählen.</p>
+</div></div>
+<div class="dlg" id="dlgCfg"><div class="cfg" role="dialog" aria-labelledby="cfgTitle">
+  <div class="cfgHead"><h3 id="cfgTitle">Konfigurieren</h3><button id="cfgX" aria-label="Schließen">✕</button></div>
+  <div id="cfgBody"></div>
+  <div class="cfgFoot"><div id="cfgPrev"></div>
+    <div class="cfgBtns"><button id="cfgOk" class="pri">OK</button><button id="cfgCancel">Abbrechen</button></div></div>
+</div></div>
+<div class="dlg" id="dlgPfx"><div>
+  <h3>Kennbuchstaben nach DIN EN IEC 81346-2</h3>
+  <p style="margin:0 0 10px;font-size:14px">Diese Buchstaben werden für die Kennzeichnung verwendet (z. B. -QM1). Mit „Übernehmen“ werden alle Bauteile der aktuellen Schaltung neu gekennzeichnet; Schaltmarken werden mit umbenannt.</p>
+  <div id="pfxBody" style="font-size:14px"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button id="pfxOk" class="pri">Übernehmen und neu kennzeichnen</button><button id="pfxDef">Standard</button><button id="pfxCancel" style="margin-left:auto">Abbrechen</button></div>
+</div></div>
+<div class="dlg" id="dlgHelp"><div>
+  <h3>So funktioniert PneuSim</h3>
+  <ol>
+    <li><b>Bauteile einfügen:</b> Links ein Bauteil anklicken oder auf die Zeichenfläche ziehen. Jede Schaltung braucht eine <b>Druckluftquelle</b>.</li>
+    <li><b>Verbinden:</b> Im Bearbeiten-Modus auf einen blauen Anschlusskreis drücken und mit gedrückter Maustaste zu einem anderen Anschluss ziehen. An einen Anschluss dürfen mehrere Leitungen (Verzweigung).</li>
+    <li><b>Einstellen:</b> Doppelklick auf das Bauteil, oder anklicken und rechts unter „Eigenschaften“ – Wege/Stellungen, Betätigung (Taster, Pilztaster, Rolle, pneumatisch, Magnet …), Rückstellung, Raste und Werte einstellen.</li>
+    <li><b>Simulieren:</b> „Simulation starten“. Taster anklicken und gedrückt halten, rastende Taster mit einem Klick ein- und ausschalten, Magnetspulen anklicken zum Ein-/Ausschalten.</li>
+    <li><b>Farben:</b> dicke dunkelblaue Leitung = unter Druck, hellblau = drucklos, grün = Vakuum. Im aktiven Schaltfeld eines Ventils wird der Luftweg blau.</li>
+    <li><b>Offene Anschlüsse:</b> Auf einen nicht verbundenen Anschluss klicken (ohne zu ziehen) – im Pop-up „offen“, „Schalldämpfer“ oder „verschlossen (Blindstopfen)“ wählen. Wie in der Praxis gilt: Ein nicht verbundener Anschluss ist offen – steht er unter Druck, bläst die Luft aus. Verschließen nur mit Blindstopfen (T-Symbol).</li>
+    <li><b>Ton:</b> Ventile klicken beim Umschalten, ausströmende Luft zischt, der Kolben schlägt in der Endlage an. Mit „Ton an/aus“ oben umschalten.</li>
+    <li><b>Abzweig:</b> Eine neue Leitung auf eine bestehende Leitung ziehen (sie leuchtet orange auf) und loslassen – es entsteht ein Verbindungspunkt.</li>
+    <li><b>Leitungen verschieben:</b> Leitung anklicken und einen Abschnitt ziehen (orangefarbene Quadrate). Doppelklick auf die Leitung verlegt sie wieder automatisch.</li>
+    <li><b>Konfigurieren:</b> Doppelklick auf ein Bauteil öffnet das Fenster „Konfigurieren“ – wie in FluidSim mit Betätigung links/rechts (Muskelkraft, mechanisch, pneumatisch/elektrisch), Federrückstellung, Raste, Ventilkörper und Vorschau.</li>
+    <li><b>Schaltmarken:</b> Ein 3/2-Wegeventil mit Rollenhebel wird vom Zylinder betätigt, wenn am Zylinder eine Schaltmarke mit derselben Kennzeichnung sitzt (z. B. -BG1). Marke im Ventil-Fenster („Zylinder“ und „Position“) oder im Zylinder-Fenster unter „Betätigungsmarken“ setzen. Die rote Marke über der Kolbenstange zeigt den Schaltpunkt.</li>
+    
+    <li><b>Zwei Taster gleichzeitig</b> (z. B. Zweihandsteuerung): <b>Umschalt-Taste gedrückt halten</b> und nacheinander die Taster anklicken – sie bleiben gedrückt, bis die Umschalt-Taste losgelassen wird. Auf Touchscreens geht auch Drücken mit zwei Fingern.</li>
+    <li><b>Drucken und Stückliste:</b> Menü „Datei“. Die Stückliste ist eine Tabelle auf der Zeichenfläche, die sich automatisch aktualisiert.</li>
+    <li><b>Tastatur:</b> Entf = Löschen, Strg+Z = Rückgängig, Strg+D = Duplizieren, Esc = Auswahl aufheben.</li>
+  </ol>
+  <p style="font-size:13px;color:var(--muted)">Vereinfachtes Lernmodell: Drücke in bar (Überdruck), Kräfte und Geschwindigkeiten sind angenähert. Elektrische Signale werden über Namen verknüpft (z. B. Druckschalter → Magnet „Y1“).</p>
+  <button class="pri" id="bCloseHelp">Verstanden</button>
+</div></div>
+
+<script>
+{
+/* ============ Grundlagen ============ */
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const G=20, WW=2600, WH=1700;
+const fmt=p=>(Math.abs(p)<0.05?0:p).toFixed(1);
+
+const ln=(x1,y1,x2,y2,c='s')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c}"/>`;
+const pth=(d,c='s')=>`<path d="${d}" class="${c}"/>`;
+const rc=(x,y,w,h,c='s bx')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${c}"/>`;
+const ci=(x,y,r,c='s bx')=>`<circle cx="${x}" cy="${y}" r="${r}" class="${c}"/>`;
+const tx=(x,y,t,c='t',a='middle')=>`<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${esc(t)}</text>`;
+function ah(x1,y1,x2,y2,c='f',L=7,w=3.4){const a=Math.atan2(y2-y1,x2-x1),bx=x2-Math.cos(a)*L,by=y2-Math.sin(a)*L,px=-Math.sin(a)*w,py=Math.cos(a)*w;return `<path d="M${x2},${y2}L${bx+px},${by+py}L${bx-px},${by-py}Z" class="${c}"/>`}
+const adj=(x1,y1,x2,y2)=>ln(x1,y1,x2,y2)+ah(x1,y1,x2,y2);
+const thrArcs=(x=0,y=0)=>pth(`M${x-7},${y-11}Q${x+1},${y} ${x-7},${y+11}M${x+7},${y-11}Q${x-1},${y} ${x+7},${y+11}`);
+const springV=(x,y1,y2)=>{const n=6,h=(y2-y1)/n;let d=`M${x},${y1}`;for(let i=1;i<n;i++)d+=`L${x+(i%2?-5:5)},${y1+h*i}`;return pth(d+`L${x},${y2}`)};
+const springH=(x1,x2,y)=>{const n=6,w=(x2-x1)/n;let d=`M${x1},${y}`;for(let i=1;i<n;i++)d+=`L${x1+w*i},${y+(i%2?-6:6)}`;return pth(d+`L${x2},${y}`)};
+const chkSym=(x,y,up=true)=>{const s=up?1:-1;return pth(`M${x-8},${y-2*s}L${x},${y+8*s}L${x+8},${y-2*s}`)+ci(x,y-3*s,5)};
+
+/* ============ Betätigungsarten ============ */
+const ACT={button:'Druckknopf (Taster)',mushroom:'Pilztaster (Not-Aus)',lever:'Handhebel',selector:'Wahlschalter / Knebel',key:'Schlüsselschalter',pedal:'Fußpedal',roller:'Rollenhebel',idle:'Knickrollenhebel (Leerrücklauf)',plunger:'Fühlerstift / Stößel',pilot:'Druckluft (pneumatisch)',solenoid:'Elektromagnet'};
+const RET={spring:'Federrückstellung',springAdj:'Feder, einstellbar',pilot:'Druckluft → Impulsventil',solenoid:'Elektromagnet → Impulsventil',button:'Druckknopf → Impulsventil',none:'keine Rückstellung'};
+const RET3={pilot:'Druckluft',solenoid:'Elektromagnet',button:'Druckknopf',lever:'Handhebel'};
+const MANUAL=new Set(['button','mushroom','lever','selector','key','pedal']);
+const MECH=new Set(['roller','idle','plunger']);
+const RETURNS=new Set(['spring','springAdj','none']);
+
+/* ============ Wegeventil-Modell ============ */
+const LAY={'2/2':{2:[.5,0],1:[.5,1]},'3/2':{2:[.3,0],1:[.3,1],3:[.7,1]},'4/2':{4:[.3,0],2:[.7,0],1:[.3,1],3:[.7,1]},'5/2':{4:[.3,0],2:[.7,0],5:[.15,1],1:[.5,1],3:[.85,1]}};
+LAY['4/3']=LAY['4/2'];LAY['5/3']=LAY['5/2'];
+const npos=p=>p.ways.endsWith('/3')?3:2;
+function dvPos(p){
+  const w=p.ways;
+  if(w==='2/2'){const o={paths:[['1','2']],bl:[]},c={paths:[],bl:['1','2']};return p.normal==='NO'?[c,o]:[o,c]}
+  if(w==='3/2'){const o={paths:[['1','2']],bl:['3']},c={paths:[['2','3']],bl:['1']};return p.normal==='NO'?[c,o]:[o,c]}
+  if(w==='4/2')return[{paths:[['1','4'],['2','3']],bl:[]},{paths:[['1','2'],['4','3']],bl:[]}];
+  if(w==='5/2')return[{paths:[['1','4'],['2','3']],bl:['5']},{paths:[['1','2'],['4','5']],bl:['3']}];
+  const f=w==='5/3',e2=f?'5':'3';
+  const L={paths:[['1','4'],['2','3']],bl:f?['5']:[]},R={paths:[['1','2'],['4',e2]],bl:f?['3']:[]};
+  let M;
+  if(p.center==='exhaust')M={paths:[['2','3'],['4',e2]],bl:['1']};
+  else if(p.center==='pressure')M={paths:[['1','2'],['1','4']],bl:f?['3','5']:['3']};
+  else M={paths:[],bl:f?['1','2','3','4','5']:['1','2','3','4']};
+  return[L,M,R];
+}
+function pilotLabel(p,side){
+  if(p.ways==='2/2'||p.ways==='3/2'){const no=p.normal==='NO';return side==='L'?(no?'10':'12'):(no?'12':'10')}
+  return side==='L'?'14':'12';
+}
+function sideItems(p,side){
+  const n=npos(p);
+  if(side==='L')return n===3?[p.left,'spring']:[p.left];
+  if(n===3)return[p.right,'spring'];
+  if(p.diff)return['pilot','springAdj'];
+  return p.right==='none'?[]:[p.right];
+}
+function dvGeo(p,st){
+  const n=npos(p),W=40,H=40,A=28,sh=(1-st)*W,lay=LAY[p.ways];
+  const L=sideItems(p,'L'),R=sideItems(p,'R');
+  const yOf=(it,i)=>it.length===1?H/2:(i===0?H*.72:H*.28);
+  const ports=[];
+  for(const k in lay){const[fx,fy]=lay[k];ports.push({n:k,x:W+fx*W,y:fy?H+14:-14,d:fy?'d':'u',k:(k==='3'||k==='5')?'ex':'w',lab:k})}
+  L.forEach((t,i)=>{if(t==='pilot')ports.push({n:'pL',x:sh-A-6,y:yOf(L,i),d:'l',lab:pilotLabel(p,'L')})});
+  R.forEach((t,i)=>{if(t==='pilot')ports.push({n:'pR',x:sh+n*W+A+6,y:yOf(R,i),d:'r',lab:pilotLabel(p,'R')})});
+  return{n,W,H,A,sh,lay,L,R,yOf,ports,bbox:{x:-A-14,y:-26,w:n*W+2*A+28,h:H+52}};
+}
+function actSvg(t){
+  switch(t){
+    case'spring':return pth('M0,0L-3,-7L-8,7L-13,-7L-18,7L-23,-7L-26,0');
+    case'springAdj':return pth('M0,0L-3,-7L-8,7L-13,-7L-18,7L-23,-7L-26,0')+adj(-22,10,-4,-12);
+    case'pilot':return ln(-12,0,-34,0,'s d')+rc(-12,-7,12,14)+'<path d="M-10,-5L-2,0L-10,5Z" class="f"/>';
+    case'solenoid':return rc(-16,-9,16,18,'s bx sol')+ln(-16,9,0,-9);
+    case'button':return ln(0,0,-14,0)+pth('M-14,-8A8,8 0 0 0 -14,8');
+    case'mushroom':return ln(0,0,-11,0)+pth('M-11,-11A11,11 0 0 0 -11,11Z','s mush');
+    case'lever':return ln(0,0,-12,0)+ln(-12,0,-22,-12)+ci(-23,-13,2.6,'f');
+    case'selector':return ln(0,0,-12,0)+ln(-12,-7,-12,7)+rc(-22,-3,10,6);
+    case'key':return ln(0,0,-12,0)+ci(-18,0,5)+ln(-18,-2,-18,2);
+    case'pedal':return ln(0,0,-10,0)+ln(-10,0,-24,-9)+ln(-24,-9,-27,-4);
+    case'roller':return ln(0,0,-15,0)+ci(-20,0,5);
+    case'idle':return ln(0,0,-9,0)+ln(-9,0,-15,-7)+ln(-12,-1,-15,2)+ci(-19,-10,4.5);
+    case'plunger':return ln(0,0,-18,0)+rc(-23,-3,5,6);
+  }
+  return'';
+}
+
+/* ============ Bauteil-Definitionen ============ */
+const P2=(n,x,y,d,lab,k='w')=>({n,x,y,d,lab:lab??n,k});
+const VPORTS=(top=34)=>[P2('1',0,top,'d'),P2('2',0,-top,'u')];
+const VBOX={x:-26,y:-38,w:92,h:76};
+const thrG=s=>s<=0?0:8*(s/100)**2;
+
+const DEF={};
+DEF.dv={
+  geo:c=>dvGeo(c.props,c.rt?.st??1),
+  init:c=>({st:isImp(c.props)?(c.props.init??1):1,heldL:0,heldR:0,latL:0,latR:0,coilL:0,coilR:0,pilL:0,pilR:0,dOn:0}),
+  draw(c,o){
+    const p=c.props,r=c.rt,st=r.st,g=dvGeo(p,st),pos=dvPos(p);let s='';
+    const lp=k=>[g.lay[k][0]*g.W,g.lay[k][1]*g.H];
+    for(const pt of g.ports)if(pt.n.length===1){s+=ln(pt.x,pt.d==='d'?g.H:0,pt.x,pt.y);s+=tx(pt.x+4,pt.d==='d'?g.H+12:-6,pt.lab,'t sm','start')}
+    for(let i=0;i<g.n;i++){
+      const x0=i*g.W+g.sh,act=i===st;
+      s+=rc(x0,0,g.W,g.H,'s bx'+(o.sim&&act?' act-box':''));
+      for(const[a,b]of pos[i].paths){
+        const[ax,ay]=lp(a),[bx,by]=lp(b),on=o.sim&&act&&o.P(a)>0.25;
+        const ty=by===0?3:g.H-3,tX=ax+(bx-ax)*(ay===by?1:(ty-ay)/(by-ay));
+        s+=ln(x0+ax,ay,x0+tX,ty,on?'s flow':'s')+ah(x0+ax,ay,x0+tX,ty,on?'flowf':'f');
+      }
+      for(const b of pos[i].bl){const[bx,by]=lp(b),d=by===0?1:-1;s+=ln(x0+bx,by,x0+bx,by+d*9)+ln(x0+bx-5,by+d*9,x0+bx+5,by+d*9)}
+    }
+    const side=(items,S)=>items.forEach((t,i)=>{
+      const y=g.yOf(items,i),x=S==='L'?g.sh:g.sh+g.n*g.W,clk=!RETURNS.has(t)&&t!=='pilot';
+      const pressed=clk&&(r['held'+S]||r['lat'+S]||r['sh'+S]||((t==='solenoid')&&o.coil(S)));
+      s+=`<g transform="translate(${x},${y})${S==='R'?' scale(-1,1)':''}"${clk?` data-act="${S}"`:''} class="${pressed&&t!=='solenoid'?'pressed':''}${t==='solenoid'&&pressed?' solon':''}">${clk?'<rect class="hit" x="-32" y="-13" width="34" height="26"/>':''}${actSvg(t).replace('sol"',pressed?'sol on"':'sol"')}</g>`;
+      if(t==='solenoid')s+=tx(S==='L'?x-8:x+8,y-13,S==='L'?p.coilL:p.coilR,'t sm');
+      if(t==='pilot'){const px=S==='L'?x-34:x+34;s+=tx(px+(S==='L'?2:-2),y-5,pilotLabel(p,S),'t sm',S==='L'?'start':'end')}
+    });
+    side(g.L,'L');side(g.R,'R');
+    if(p.detent&&MANUAL.has(p.left))s+=`<g transform="translate(${g.sh},0)">`+pth('M-27,-5L-21,-5L-19,-10L-17,-5L-13,-5L-11,-10L-9,-5L-3,-5')+ln(-15,-5,-15,0)+'</g>';
+    if(p.diff)s+=tx(g.sh+g.n*g.W+16,g.H+12,'Δp','t sm');
+    return s;
+  },
+  step(c,X){
+    const p=c.props,r=c.rt,n=npos(p);
+    const L=actOn(c,'L',p.left,X),R=n===3||!p.diff?actOn(c,'R',p.right,X):false;
+    if(n===3)r.st=L&&!R?0:R&&!L?2:1;
+    else if(p.diff){const d=X.P[X.N('pL')]-X.P[X.N('pR')];r.dOn=r.dOn?d>p.thr-0.3:d>=p.thr;r.st=r.dOn?0:1}
+    else if(RETURNS.has(p.right)&&p.right!=='none')r.st=L?0:1;
+    else{if(L&&!R)r.st=0;else if(R&&!L)r.st=1}
+    for(const[a,b]of dvPos(p)[r.st].paths)X.edge(X.N(a),X.N(b),G);
+  },
+  click(c,side,ev){
+    const p=c.props;
+    if(!side){if(MANUAL.has(p.left)||MECH.has(p.left))side='L';else return}
+    const t=side==='L'?p.left:p.right,r=c.rt;
+    if(t==='solenoid'){r['coil'+side]=r['coil'+side]?0:1;return}
+    if(RETURNS.has(t)||t==='pilot')return;
+    if(side==='L'&&p.detent&&MANUAL.has(t))r['lat'+side]=r['lat'+side]?0:1;
+    else if(ev?.shiftKey){r['sh'+side]=r['sh'+side]?0:1;foot('Umschalt-Taste gedrückt halten: Taster bleiben gedrückt. Loslassen = alle loslassen.')}
+    else{r['held'+side]=1;HELD.push([c,side,ev?.pointerId])}
+  },
+  fields(c){
+    const p=c.props,n=npos(p),f=[];
+    f.push({k:'ways',l:'Wege / Schaltstellungen',t:'sel',o:{'2/2':'2/2-Wegeventil','3/2':'3/2-Wegeventil','4/2':'4/2-Wegeventil','5/2':'5/2-Wegeventil','4/3':'4/3-Wegeventil','5/3':'5/3-Wegeventil'},st:1});
+    if(n===2&&(p.ways==='2/2'||p.ways==='3/2'))f.push({k:'normal',l:'Ruhestellung',t:'sel',o:{NC:'gesperrt (NC, normally closed)',NO:'geöffnet (NO, normally open)'},st:1});
+    if(n===3)f.push({k:'center',l:'Mittelstellung',t:'sel',o:{closed:'gesperrt',exhaust:'entlüftet',pressure:'belüftet (unter Druck)'},st:1});
+    f.push({k:'left',l:'Betätigung (links)',t:'sel',o:ACT,st:1});
+    if(!p.diff)f.push({k:'right',l:n===3?'Betätigung rechts (federzentriert)':'Rückstellung / Betätigung rechts',t:'sel',o:n===3?RET3:RET,st:1});
+    if(MANUAL.has(p.left))f.push({k:'detent',l:'Raste (Taster bleibt eingerastet)',t:'chk'});
+    if(p.left==='pilot'||p.right==='pilot'||p.diff)f.push({k:'thr',l:p.diff?'Schaltdifferenz':'Schaltdruck (Steuerdruck)',t:'rng',min:.5,max:8,step:.1,u:'bar'});
+    if(p.left==='solenoid')f.push({k:'coilL',l:'Magnetspule links – Name',t:'txt'});
+    if(p.right==='solenoid')f.push({k:'coilR',l:'Magnetspule rechts – Name',t:'txt'});
+    if(p.left==='idle')f.push({k:'camDir',l:'Knickrolle wirkt nur beim',t:'sel',o:{aus:'Ausfahren',ein:'Einfahren'}});
+    return f;
+  },
+  live(c){const n=npos(c.props),s=c.rt.st;return[['Schaltstellung',n===3?['links','Mitte','rechts'][s]:(s===0?'geschaltet (links)':'Ruhestellung (rechts)')]]}
+};
+const isImp=p=>npos(p)===2&&!p.diff&&(p.right==='none'||!RETURNS.has(p.right));
+/* Schaltmarken: Zylinder tragen Marken {n:Name, pos:%}; ein Rollen-/Stößelventil mit gleicher Kennzeichnung wird betätigt */
+let MARKS=new Map();
+function buildMarks(){MARKS=new Map();for(const c of S.comps)if(c.type==='cyl')for(const m of c.props.marks||[]){if(!m.n)continue;if(!MARKS.has(m.n))MARKS.set(m.n,[]);MARKS.get(m.n).push({c,pos:m.pos})}}
+const marksOf=label=>{const r=[];for(const c of S.comps)if(c.type==='cyl')for(const m of c.props.marks||[])if(m.n&&m.n===label)r.push({c,pos:m.pos});return r};
+function renameMarks(o,n){if(!o||o===n)return;for(const c of S.comps)if(c.type==='cyl')for(const m of c.props.marks||[])if(m.n===o)m.n=n}
+function migrateCams(){
+  for(const v of S.comps){if(v.type!=='dv'||!('camCyl' in v.props))continue;
+    const p=v.props;if(MECH.has(p.left)&&p.label){let cy=p.camCyl?S.comps.find(c=>c.type==='cyl'&&c.props.label===p.camCyl):null;
+      if(!cy){const cs=S.comps.filter(c=>c.type==='cyl');if(cs.length===1)cy=cs[0]}
+      if(cy){cy.props.marks=cy.props.marks||[];if(!cy.props.marks.some(m=>m.n===p.label))cy.props.marks.push({n:p.label,pos:p.camPos??100})}}
+    delete p.camCyl;delete p.camPos}
+}
+function actOn(c,side,t,X){
+  const r=c.rt,p=c.props;
+  if(t==='pilot'){const v=X.P[X.N('p'+side)],k='pil'+side;r[k]=r[k]?v>p.thr*0.6:v>=p.thr;return!!r[k]}
+  if(t==='solenoid')return!!(r['coil'+side]||SIG.has(side==='L'?p.coilL:p.coilR));
+  if(MANUAL.has(t))return!!(r['held'+side]||r['lat'+side]||r['sh'+side]);
+  if(MECH.has(t)){
+    if(r['held'+side]||r['sh'+side])return true;
+    for(const m of MARKS.get(p.label)||[]){
+      const x=m.c.rt.x,pos=m.pos/100;
+      let on=pos>=.99?x>=.985:pos<=.01?x<=.015:Math.abs(x-pos)<.035;
+      if(t==='idle'&&on)on=p.camDir==='ein'?m.c.rt.v<-0.01:m.c.rt.v>0.01;
+      if(on)return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+DEF.src={geo:()=>({ports:[P2('1',0,-28,'u')],bbox:{x:-44,y:-20,w:94,h:38}}),internal:['src'],fixed:['src'],
+  draw:c=>ln(0,-14,0,-28)+ci(0,0,14)+'<path d="M0,-8L7,5L-7,5Z" class="f"/>'+tx(19,4,fmt(c.props.p)+' bar','t','start'),
+  step(c,X){const s=X.I('src');X.P[s]=c.props.p;X.edge(s,X.N('1'),40)},
+  fields:()=>[{k:'p',l:'Versorgungsdruck',t:'rng',min:0,max:10,step:.5,u:'bar'}]};
+DEF.cyl={
+  geo:c=>({ports:c.props.dw?[P2('A',14,50,'d'),P2('B',106,50,'d')]:[P2('A',14,50,'d')],bbox:{x:-4,y:-26,w:250,h:82}}),
+  init:c=>({x:clamp((c.props.x0||0)/100,0,1),v:0}),
+  draw(c,o){
+    const p=c.props,x=c.rt.x,px=4+x*106;let s=rc(0,0,120,36)+rc(px,2,6,32,'f')+rc(px+6,14,126,8)+rc(px+132,9,6,18,'f')+ln(14,36,14,50);
+    if(p.dw)s+=ln(106,36,106,50);
+    else{const a=px+8,b=116,n=7,w=(b-a)/n;let d=`M${a},18`;for(let i=1;i<n;i++)d+=`L${a+w*i},${i%2?5:31}`;s+=pth(d+`L${b},18`)+ln(106,36,106,43)+pth('M101,43L111,43L106,50Z','ex')}
+    const ms=p.marks||[];
+    if(ms.length)s+=ln(138,-3,244,-3,'s bl')+ln(138,-6,138,0,'s bl')+ln(244,-6,244,0,'s bl');
+    ms.forEach((m,i)=>{const mx=138+m.pos/100*106,has=S.comps.some(v=>v.type==='dv'&&MECH.has(v.props.left)&&v.props.label===m.n);s+=ln(mx,-1,mx,-12,has?'mark':'mark off')+tx(mx,-15-(i%2)*10,m.n,'t sm')});
+    if(p.load>0)s+=tx(60,50,'Last '+fmt(p.load),'t sm');
+    if(o.sim)s+=tx(60,-6,Math.round(x*100)+' %','t sm');
+    return s;
+  },
+  cap(c,X){X.addC(X.N('A'),.15+c.rt.x);if(c.props.dw)X.addC(X.N('B'),.15+(1-c.rt.x)*.75)},
+  post(c,X,dt){
+    const r=c.rt,p=c.props,P=X.P,a=X.N('A'),b=p.dw?X.N('B'):-1,pa=P[a],pb=b>=0?P[b]:0;
+    const F=pa-(p.dw?pb*.75:1.2+.8*r.x)-p.load,fr=.25;
+    let v=0;if(F>fr)v=Math.min(1.6,(F-fr)*.6);else if(F<-fr)v=Math.max(-1.6,(F+fr)*.6);
+    const nx=clamp(r.x+v*dt,0,1),dx=nx-r.x;r.x=nx;r.v=dx/dt;
+    if(dx){P[a]-=(P[a]+1)*dx/X.C[a];if(b>=0)P[b]+=(P[b]+1)*dx*.75/X.C[b]}
+  },
+  fields:c=>[{k:'dw',l:'Bauart',t:'sel',o:{true:'doppeltwirkend',false:'einfachwirkend (Federrückstellung)'},st:1,bool:1},{k:'load',l:'Last / Gegenkraft',t:'rng',min:0,max:5,step:.25,u:'bar'},{k:'stroke',l:'Maximaler Hub',t:'num',min:10,max:500,step:10,u:'mm',st:1},{k:'x0',l:'Kolbenstellung beim Start',t:'rng',min:0,max:100,step:5,u:'%',st:1}],
+  live:c=>[['Hub',Math.round(c.rt.x*100)+' %'],['Bewegung',c.rt.v>0.02?'fährt aus':c.rt.v<-0.02?'fährt ein':'steht']]
+};
+DEF.mano={geo:()=>({ports:[P2('1',0,28,'d')],bbox:{x:-16,y:-16,w:66,h:48}}),
+  draw:(c,o)=>ci(0,0,14)+ln(-8,8,7,-7)+ah(-8,8,8,-8)+ln(0,14,0,28)+(o.sim?`<rect x="18" y="-9" width="40" height="17" rx="3" class="pvb"/>`+tx(38,3,fmt(o.P('1'))+' bar','pv'):tx(19,4,'bar','t sm','start')),
+  cap:(c,X)=>X.addC(X.N('1'),.02)};
+DEF.sil={geo:()=>({ports:[P2('1',0,-18,'u')],bbox:{x:-10,y:-20,w:20,h:34}}),
+  draw:()=>ln(0,-18,0,-8)+rc(-7,-8,14,14)+ln(-7,-1,7,-1)+ln(-3,-8,-3,6)+ln(3,-8,3,6),
+  step:(c,X)=>X.edge(X.N('1'),0,6)};
+DEF.cup={geo:()=>({ports:[P2('1',0,-26,'u')],bbox:{x:-22,y:-28,w:96,h:50}}),
+  draw:(c,o)=>{const h=o.sim&&o.P('1')<-0.4;return ln(0,-26,0,-6)+pth('M-16,8L-8,-6L8,-6L16,8')+rc(-20,h?9:15,40,8,h?'s held':'s bx')+(o.sim?tx(26,4,h?'hält Teil':'lose','t','start'):'')},
+  cap:(c,X)=>X.addC(X.N('1'),.3),step:(c,X)=>X.edge(X.N('1'),0,.03)};
+const MIT={button:'Drucktaster',mushroom:'Pilztaster (Not-Aus)',lever:'Handhebel',selector:'Wahlschalter',key:'Schlüsselschalter',pedal:'Fußpedal',roller:'Rollenhebel',idle:'Knickrollenhebel',plunger:'Stößel'};
+function dvShort(p){
+  const n=npos(p);let s=p.ways+'-Wegeventil';
+  if(MIT[p.left])s+=' mit '+MIT[p.left];
+  else if(p.left==='pilot')s+=(p.right==='pilot'||n===3)?', beidseitig druckluftbetätigt':', druckluftbetätigt';
+  else if(p.left==='solenoid')s+=(p.right==='solenoid'||n===3)?', beidseitig magnetbetätigt':', magnetbetätigt';
+  if(n===3)s+=', Mittelstellung '+{closed:'gesperrt',exhaust:'entlüftet',pressure:'belüftet'}[p.center];
+  else if(p.ways==='2/2'||p.ways==='3/2')s+=', in Ruhestellung '+(p.normal==='NO'?'geöffnet':'gesperrt');
+  if(n===2&&!RETURNS.has(p.right))s+=' (Impulsventil)';
+  if(p.detent&&MANUAL.has(p.left))s+=', rastend';
+  return s;
+}
+function bomDesc(c){
+  if(c.type==='dv'&&!['p44','p45'].includes(c.pre))return dvShort(c.props);
+  if(c.type==='cyl')return c.props.dw?'Zylinder, doppeltwirkend':'Zylinder, einfachwirkend';
+  return PREMAP[c.pre].name;
+}
+function bomRows(){
+  const r=S.comps.filter(c=>c.type!=='node'&&c.type!=='bom'&&c.props.bom!==false).map(c=>[c.props.label||'',bomDesc(c)]);
+  r.sort((a,b)=>(!a[0])-(!b[0])||a[0].localeCompare(b[0],'de',{numeric:true}));
+  return r.map((x,i)=>[String(i+1),...x]);
+}
+function bomSvg(rows){
+  const h=17,w3=Math.max(220,Math.max(...rows.map(r=>r[2].length),10)*5.9+14),W=46+96+w3;
+  let s=`<rect x="0" y="0" width="${W}" height="${h}" class="bomh"/>`;
+  const hd=['lfd. Nr.','Kennzeichnung','Beschreibung'],xs=[0,46,142];
+  hd.forEach((t,i)=>s+=tx(xs[i]+5,12,t,'t bomt','start'));
+  rows.forEach((r,j)=>r.forEach((t,i)=>s+=tx(xs[i]+5,h*(j+1)+12,t,'t','start')));
+  const H=h*(rows.length+1);
+  s+=`<rect x="0" y="0" width="${W}" height="${H}" class="s" style="fill:none"/>`;
+  for(let j=1;j<=rows.length;j++)s+=ln(0,h*j,W,h*j,'s bl');
+  s+=ln(46,0,46,H,'s bl')+ln(142,0,142,H,'s bl');
+  return{s,W,H};
+}
+DEF.bom={geo:()=>{const b=bomSvg(bomRows());return{ports:[],bbox:{x:-2,y:-2,w:b.W+4,h:b.H+4}}},draw:()=>bomSvg(bomRows()).s};
+DEF.node={geo:()=>({ports:[P2('1',0,0,'n','')],bbox:{x:-8,y:-8,w:16,h:16}}),draw:()=>ci(0,0,3.5,'f')};
+
+DEF.chk={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:()=>ln(0,34,0,8)+chkSym(0,6)+springV(0,-8,-26)+ln(0,-26,0,-34),
+  step(c,X){X.edge(X.N('1'),X.N('2'),G,{one:1,cr:c.props.crack})},
+  fields:()=>[{k:'crack',l:'Öffnungsdruck',t:'rng',min:.1,max:.5,step:.05,u:'bar'}]};
+DEF.pchk={geo:()=>({ports:[...VPORTS(),P2('21',36,10,'r','21')],bbox:{x:-26,y:-38,w:70,h:76}}),
+  draw:()=>ln(0,34,0,8)+chkSym(0,6)+springV(0,-8,-26)+ln(0,-26,0,-34)+ln(36,10,8,10,'s d')+ah(20,10,7,1),
+  init:()=>({open:0}),
+  step(c,X){const r=c.rt,v=X.P[X.N('21')];r.open=r.open?v>.6:v>=1;X.edge(X.N('1'),X.N('2'),G,{one:1,cr:.15});if(r.open)X.edge(X.N('1'),X.N('2'),G)},
+  live:c=>[['Entsperrt',c.rt.open?'ja':'nein']]};
+DEF.or={geo:()=>({ports:[P2('a',-34,0,'l','1'),P2('b',34,0,'r','1'),P2('2',0,-34,'u')],bbox:{x:-38,y:-38,w:76,h:68}}),
+  init:()=>({s:0}),
+  draw:()=>rc(-18,-8,36,16)+pth('M-1,-6L-9,0L-1,6')+ci(3,0,4.2)+ln(-34,0,-18,0)+ln(18,0,34,0)+ln(0,-8,0,-34),
+  step(c,X){const a=X.N('a'),b=X.N('b'),r=c.rt,P=X.P;if(P[a]>P[b]+.05)r.s=0;else if(P[b]>P[a]+.05)r.s=1;X.edge(r.s?b:a,X.N('2'),G)}};
+DEF.and={geo:()=>({ports:[P2('a',-34,0,'l','1'),P2('b',34,0,'r','1'),P2('2',0,-34,'u')],bbox:{x:-38,y:-38,w:76,h:68}}),
+  init:()=>({s:0}),
+  draw:()=>rc(-18,-8,36,16)+rc(-11,-2,22,4)+ln(-11,-6,-11,6)+ln(11,-6,11,6)+ln(-34,0,-18,0)+ln(18,0,34,0)+ln(0,-8,0,-34),
+  step(c,X){const a=X.N('a'),b=X.N('b'),r=c.rt,P=X.P;if(P[a]<P[b]-.05)r.s=0;else if(P[b]<P[a]-.05)r.s=1;X.edge(r.s?b:a,X.N('2'),G)}};
+DEF.qex={geo:()=>({ports:[...VPORTS(),P2('3',34,0,'r','3','ex')],bbox:{x:-26,y:-38,w:66,h:76}}),
+  draw:()=>rc(-14,-14,28,28)+ci(0,3,5)+pth('M-7,-4L0,-10L7,-4')+ln(0,14,0,34)+ln(0,-14,0,-34)+ln(14,0,34,0),
+  step(c,X){const a=X.N('1'),b=X.N('2'),P=X.P;if(P[a]>P[b]-.1)X.edge(a,b,G,{one:1,cr:0});if(P[b]>P[a]+.2)X.edge(b,X.N('3'),G*1.5)}};
+DEF.shut={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:c=>{const o=c.props.open;return`<g class="clk">`+ln(0,34,0,9)+ln(0,-9,0,-34)+pth('M-8,-9L8,-9L0,0ZM-8,9L8,9L0,0Z',o?'s bx':'s f')+ln(0,0,15,0)+ln(15,-6,15,6)+'<rect class="hit" x="-12" y="-14" width="32" height="28"/></g>'+tx(22,4,o?'offen':'zu','t','start')},
+  step(c,X){if(c.props.open)X.edge(X.N('1'),X.N('2'),G)},
+  click(c){c.props.open=!c.props.open},
+  fields:()=>[{k:'open',l:'Ventil geöffnet',t:'chk'}]};
+const thrField=[{k:'open',l:'Öffnung der Drossel',t:'rng',min:0,max:100,step:5,u:'%'}];
+DEF.thr={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:c=>ln(0,34,0,11)+ln(0,-11,0,-34)+thrArcs()+adj(-13,13,13,-13)+tx(18,4,c.props.open+' %','t sm','start'),
+  step(c,X){X.edge(X.N('1'),X.N('2'),thrG(c.props.open))},fields:()=>thrField};
+DEF.tchk={geo:()=>({ports:VPORTS(),bbox:{x:-30,y:-38,w:96,h:76}}),
+  draw:c=>{const rv=c.props.rev;return ln(0,34,0,20)+ln(0,-20,0,-34)+ln(-11,20,13,20)+ln(-11,-20,13,-20)+ln(-11,20,-11,11)+ln(-11,-11,-11,-20)+thrArcs(-11,0)+adj(-22,11,0,-11)+ln(13,20,13,rv?-6:8)+chkSym(13,rv?-8:6,!rv)+ln(13,rv?6:-8,13,-20)+rc(-26,-25,50,50,'s d bx" fill-opacity="0')+tx(28,4,c.props.open+' %','t sm','start')},
+  step(c,X){const a=X.N('1'),b=X.N('2');X.edge(a,b,thrG(c.props.open));c.props.rev?X.edge(b,a,G,{one:1,cr:.05}):X.edge(a,b,G,{one:1,cr:.05})},
+  fields:()=>[...thrField,{k:'rev',l:'Richtung umkehren (freier Durchfluss 2 → 1)',t:'chk'}]};
+DEF.orf={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:c=>ln(0,34,0,6)+ln(0,-6,0,-34)+pth('M-9,-5L-2,0L-9,5M9,-5L2,0L9,5')+adj(-13,13,13,-13)+tx(18,4,c.props.open+' %','t sm','start'),
+  step(c,X){X.edge(X.N('1'),X.N('2'),c.props.open<=0?0:10*(c.props.open/100)**2)},fields:()=>[{k:'open',l:'Öffnungsquerschnitt',t:'rng',min:0,max:100,step:5,u:'%'}]};
+DEF.fcv={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:c=>rc(-16,-18,32,36)+ln(0,34,0,18)+ln(0,-18,0,-34)+thrArcs()+adj(-12,12,12,-12)+ah(-10,-12,-10,-16)+ln(-10,-3,-10,-12)+tx(20,4,'Q '+c.props.q+' %','t sm','start'),
+  step(c,X){X.edge(X.N('1'),X.N('2'),8,{qm:c.props.q/100*10})},fields:()=>[{k:'q',l:'Konstanter Volumenstrom',t:'rng',min:0,max:100,step:5,u:'%'}]};
+DEF.fthr={geo:()=>({ports:VPORTS(),bbox:VBOX}),
+  draw:c=>ln(0,34,0,11)+ln(0,-11,0,-34)+thrArcs()+tx(14,4,'Ø '+c.props.size,'t sm','start'),
+  step(c,X){X.edge(X.N('1'),X.N('2'),{klein:.15,mittel:.5,groß:1.5}[c.props.size]||.5)},
+  fields:()=>[{k:'size',l:'Bohrungsdurchmesser',t:'sel',o:{klein:'klein',mittel:'mittel','groß':'groß'}}]};
+DEF.reg={geo:c=>({ports:c.props.filter?[P2('1',0,62,'d'),P2('2',0,-34,'u')]:VPORTS(),bbox:{x:-30,y:-38,w:100,h:c.props.filter?104:76}}),
+  draw:c=>{const p=c.props;let s=rc(-14,-14,28,28)+ln(0,-14,0,-34)+ln(0,13,0,-12)+ah(0,13,0,-12)+springH(14,32,0)+adj(16,9,30,-9)+pth('M0,-24L-22,-24L-22,-6L-14,-6','s d')+tx(36,-12,fmt(p.set)+' bar','t','start');
+    if(p.relief)s+=pth('M3,19L13,19L8,26Z','ex')+ln(8,14,8,19);
+    if(p.filter)s+=ln(0,14,0,28)+pth('M0,28L11,40L0,52L-11,40Z','s bx')+ln(0,28,0,52,'s d')+ln(0,52,0,62);else s+=ln(0,14,0,34);
+    return s},
+  step(c,X){const p=c.props,a=X.N('1'),b=X.N('2'),P=X.P;
+    if(P[b]<p.set)X.edge(a,b,G*clamp((p.set-P[b])/.4,0,1),{one:1,cr:0});
+    if(p.relief&&P[b]>p.set+.1)X.edge(b,0,10*clamp((P[b]-p.set-.1)/.4,0,1));
+    X.edge(b,a,G,{one:1,cr:.3})},
+  fields:()=>[{k:'set',l:'Ausgangsdruck (Handrad)',t:'rng',min:0,max:10,step:.25,u:'bar'}]};
+DEF.relief={geo:()=>({ports:[P2('1',0,34,'d')],bbox:{x:-30,y:-38,w:100,h:76}}),
+  draw:c=>rc(-14,-14,28,28)+ln(0,34,0,14)+ln(5,12,5,-11)+ah(5,12,5,-11)+ln(0,-14,0,-23)+pth('M-5,-23L5,-23L0,-30Z','ex')+springH(14,32,0)+adj(16,9,30,-9)+pth('M0,24L-22,24L-22,6L-14,6','s d')+tx(36,-12,fmt(c.props.set)+' bar','t','start'),
+  step(c,X){const a=X.N('1'),v=X.P[a],s=c.props.set;if(v>s)X.edge(a,0,25*clamp((v-s)/.3,0,1))},
+  fields:()=>[{k:'set',l:'Öffnungsdruck (Federspannung)',t:'rng',min:.5,max:10,step:.25,u:'bar'}]};
+DEF.psw={geo:()=>({ports:[P2('1',0,30,'d')],bbox:{x:-22,y:-30,w:110,h:64}}),
+  init:()=>({on:0}),
+  draw:c=>{const on=c.rt.on;return rc(-18,-14,36,28)+tx(0,4,'P/E','t')+ln(0,14,0,30)+springH(-14,14,-22)+adj(-10,-14,10,-28)+ln(18,0,25,0)+ci(32,0,7,'s bx lamp'+(on?' on':''))+ln(27,-5,37,5)+ln(27,5,37,-5)+tx(43,4,'→ '+c.props.sig,'t','start')},
+  step(c,X){const v=X.P[X.N('1')],p=c.props,r=c.rt;r.on=r.on?v>p.set-p.hyst:v>=p.set},
+  cap:(c,X)=>X.addC(X.N('1'),.02),
+  fields:()=>[{k:'set',l:'Schaltdruck (Einschalten)',t:'rng',min:.5,max:8,step:.25,u:'bar'},{k:'hyst',l:'Hysterese (Ausschalten darunter)',t:'rng',min:.1,max:2,step:.1,u:'bar'},{k:'sig',l:'Schaltet Magnetspule (Name)',t:'txt'}],
+  live:c=>[['Kontakt',c.rt.on?'geschlossen':'offen']]};
+DEF.delay={geo:c=>{const st=c.rt?.st??1;return{ports:[P2('2',52,-14,'u'),P2('1',52,54,'d'),P2('3',68,54,'d','3','ex'),P2('12',-84,20,'l')],bbox:{x:-88,y:-28,w:180,h:96},st}},
+  internal:['acc'],init:()=>({st:1,on:0}),
+  draw(c,o){
+    const st=c.rt.st,sh=(1-st)*40,p={ways:'3/2',normal:c.props.no?'NO':'NC'},pos=dvPos(p),lay=LAY['3/2'];let s='';
+    s+=rc(-80,-22,166,84,'s d bx" fill-opacity="0');
+    s+=ln(52,40,52,54)+ln(68,40,68,54)+ln(52,0,52,-14)+tx(56,-6,'2','t sm','start')+tx(56,52,'1','t sm','start')+tx(72,52,'3','t sm','start');
+    for(let i=0;i<2;i++){const x0=i*40+sh,act=i===st;s+=rc(x0,0,40,40,'s bx'+(o.sim&&act?' act-box':''));
+      for(const[a,b]of pos[i].paths){const ax=lay[a][0]*40,ay=lay[a][1]*40,bx=lay[b][0]*40,by=lay[b][1]*40,on=o.sim&&act&&o.P(a)>.25,ty=by===0?3:37,tX=ax+(bx-ax)*(ty-ay)/(by-ay);s+=ln(x0+ax,ay,x0+tX,ty,on?'s flow':'s')+ah(x0+ax,ay,x0+tX,ty,on?'flowf':'f')}
+      for(const b of pos[i].bl){const bx=lay[b][0]*40,by=lay[b][1]*40,d=by===0?1:-1;s+=ln(x0+bx,by,x0+bx,by+d*9)+ln(x0+bx-5,by+d*9,x0+bx+5,by+d*9)}}
+    s+=`<g transform="translate(${80+sh},20) scale(-1,1)">${actSvg('spring')}</g>`;
+    s+=`<g transform="translate(${sh},20)">${rc(-12,-7,12,14)}<path d="M-10,-5L-2,0L-10,5Z" class="f"/></g>`;
+    // Drosselrückschlagventil + Speicher
+    s+=ln(-84,20,-74,20)+ln(-74,4,-74,36)+ln(-74,4,-60,4)+ln(-74,36,-60,36)+ln(-60,4,-60,10)+ln(-60,30,-60,36);
+    s+=pth('M-66,10Q-58,20 -66,30M-54,10Q-62,20 -54,30')+adj(-68,28,-52,12);
+    s+=ln(-74,20,-60,20,'s');
+    s+=ln(-60,20,-46,20)+`<rect x="-46" y="10" width="22" height="20" rx="8" class="s bx"/>`+tx(-35,44,'Speicher','t sm');
+    s+=ln(-24,20,sh-12,20,'s d');
+    s+=tx(-60,-8,fmt(c.props.t)+' s','t','start');
+    return s;
+  },
+  cap:(c,X)=>X.addC(X.I('acc'),1),
+  step(c,X){const P=X.P,a=X.I('acc'),i=X.N('12'),t=Math.max(.1,c.props.t),r=c.rt;
+    X.edge(i,a,.693/t);X.edge(a,i,G,{one:1,cr:.05});
+    r.on=r.on?P[a]>2:P[a]>=3;r.st=r.on?0:1;
+    for(const[x,y]of dvPos({ways:'3/2',normal:c.props.no?'NO':'NC'})[r.st].paths)X.edge(X.N(x),X.N(y),G)},
+  fields:()=>[{k:'t',l:'Verzögerungszeit (Drosselschraube)',t:'rng',min:.1,max:30,step:.1,u:'s'}],
+  live:(c,P)=>[['Speicherdruck',fmt(P(c.id+'#acc'))+' bar'],['Ventil',c.rt.st===0?'geschaltet':'Ruhestellung']]};
+DEF.soft={geo:()=>({ports:VPORTS(),bbox:{x:-30,y:-38,w:100,h:76}}),init:()=>({open:0}),
+  draw:c=>ln(0,34,0,16)+ln(0,-16,0,-34)+ln(-10,16,10,16)+ln(-10,-16,10,-16)+ln(-10,16,-10,11)+ln(-10,-11,-10,-16)+pth('M-17,-11Q-9,0 -17,11M-3,-11Q-11,0 -3,11')+ln(10,16,10,8)+ln(10,-8,10,-16)+rc(4,-8,12,16)+ln(10,6,10,-6)+ah(10,6,10,-6)+rc(-24,-24,48,48,'s d bx" fill-opacity="0')+tx(28,4,'⇢ '+fmt(c.props.sw)+' bar','t sm','start'),
+  step(c,X){const a=X.N('1'),b=X.N('2'),P=X.P,r=c.rt,p=c.props;
+    if(P[a]<.5)r.open=0;else if(P[b]>=p.sw)r.open=1;
+    X.edge(a,b,r.open?G:thrG(p.open),{one:1,cr:0});X.edge(b,a,G,{one:1,cr:.1})},
+  fields:()=>[{k:'open',l:'Füllgeschwindigkeit (Drossel)',t:'rng',min:5,max:100,step:5,u:'%'},{k:'sw',l:'Umschaltdruck auf vollen Durchfluss',t:'rng',min:.5,max:8,step:.25,u:'bar'}],
+  live:c=>[['Durchfluss',c.rt.open?'voll':'gedrosselt']]};
+DEF.ejec={geo:()=>({ports:[P2('1',-40,0,'l'),P2('3',40,0,'r','3','ex'),P2('U',0,-34,'u','U')],bbox:{x:-44,y:-38,w:88,h:56}}),
+  internal:['vac'],fixed:['vac'],
+  draw:()=>rc(-24,-12,48,24)+pth('M-24,-7L-4,-2M-24,7L-4,2M4,-2L24,-8M4,2L24,8')+ln(0,-12,0,-34)+ln(-40,0,-24,0)+ln(24,0,40,0)+ln(0,-12,0,-3,'s d'),
+  step(c,X){const P=X.P,v=X.I('vac'),a=X.N('1');P[v]=P[a]>.5?-.85*clamp(P[a]/5,0,1):0;X.edge(X.N('U'),v,3);X.edge(a,X.N('3'),3)}};
+
+/* ============ Bibliothek (50 Ventile + Grundbauteile) ============ */
+const dv=o=>Object.assign({ways:'3/2',normal:'NC',center:'closed',left:'button',right:'spring',detent:false,thr:1.5,coilL:'Y1',coilR:'Y2',camDir:'aus',diff:false,init:1},o);
+const CATS=['Versorgung, Antriebe, Zubehör','1. Wegeventile','2. Sperr- und Logikventile','3. Stromventile','4. Druckventile','5. Zeit- und Sonderventile'];
+const PRE=[
+ ['src',0,'Druckluftquelle','src',{p:6},'Liefert Druckluft mit eingestelltem Druck. Jede Schaltung braucht mindestens eine Quelle.'],
+ ['cyl2',0,'Zylinder, doppeltwirkend','cyl',{dw:true,load:0,stroke:100,x0:0,marks:[]},'Fährt aus, wenn Anschluss A (Kolbenseite) belüftet und B entlüftet ist – und umgekehrt ein. Rollenhebelventile können von ihm betätigt werden.'],
+ ['cyl1',0,'Zylinder, einfachwirkend mit Federrückstellung','cyl',{dw:false,load:0,stroke:100,x0:0,marks:[]},'Fährt aus, solange Anschluss A unter Druck steht. Wird A entlüftet, schiebt die Feder den Kolben zurück.'],
+ ['mano',0,'Manometer','mano',{},'Zeigt in der Simulation den Druck an der Messstelle in bar.'],
+ ['sil',0,'Schalldämpfer','sil',{},'Leitet Abluft leise ins Freie. Anschluss an 3 oder 5 eines Ventils.'],
+ ['cup',0,'Vakuumsauger','cup',{},'Saugnapf für den Vakuumerzeuger: hält das Werkstück bei Unterdruck unter −0,4 bar.'],
+ ['node',0,'Verbindungsknoten (Verzweigung)','node',{},'Hilfspunkt zum ordentlichen Verzweigen von Leitungen.'],
+ ['bom',0,'Stückliste (Tabelle)','bom',{},'Listet alle Bauteile der Schaltung mit Kennzeichnung und Beschreibung auf. Aktualisiert sich automatisch, wenn Bauteile hinzukommen oder umbenannt werden. Verschieben wie ein Bauteil.'],
+ ['p1',1,'2/2-Wegeventil, NC, druckluftbetätigt, federrückgestellt','dv',dv({ways:'2/2',left:'pilot'})],
+ ['p2',1,'2/2-Wegeventil, NO, druckluftbetätigt, federrückgestellt','dv',dv({ways:'2/2',normal:'NO',left:'pilot'})],
+ ['p3',1,'3/2-Wegeventil, NC, Druckknopf, federrückgestellt','dv',dv({})],
+ ['p4',1,'3/2-Wegeventil, NO, Druckknopf, federrückgestellt','dv',dv({normal:'NO'})],
+ ['p5',1,'3/2-Wegeventil, NC, Pilztaster (Not-Aus), rastend','dv',dv({left:'mushroom',detent:true})],
+ ['p6',1,'3/2-Wegeventil, NO, Pilztaster (Not-Aus), rastend','dv',dv({normal:'NO',left:'mushroom',detent:true})],
+ ['p7',1,'3/2-Wegeventil, NC, Wahlschalter / Knebel, rastend','dv',dv({left:'selector',detent:true})],
+ ['p8',1,'3/2-Wegeventil, NC, Schlüsselschalter, rastend','dv',dv({left:'key',detent:true})],
+ ['p9',1,'3/2-Wegeventil, NC, Fußpedal, federrückgestellt','dv',dv({left:'pedal'})],
+ ['p10',1,'3/2-Wegeventil, NC, Rollenhebel, federrückgestellt','dv',dv({left:'roller'})],
+ ['p11',1,'3/2-Wegeventil, NO, Rollenhebel, federrückgestellt','dv',dv({normal:'NO',left:'roller'})],
+ ['p12',1,'3/2-Wegeventil, NC, Knickrollenhebel (Leerrücklauf), federrückgestellt','dv',dv({left:'idle'})],
+ ['p13',1,'3/2-Wegeventil, NC, Fühlerstift / Stößel, federrückgestellt','dv',dv({left:'plunger'})],
+ ['p14',1,'3/2-Wegeventil, NC, einseitig druckluftbetätigt, federrückgestellt','dv',dv({left:'pilot'})],
+ ['p15',1,'3/2-Wegeventil, NO, einseitig druckluftbetätigt, federrückgestellt','dv',dv({normal:'NO',left:'pilot'})],
+ ['p16',1,'3/2-Wegeventil, beidseitig druckluftbetätigt (Impulsventil)','dv',dv({left:'pilot',right:'pilot'})],
+ ['p17',1,'3/2-Wegeventil, NC, einseitig magnetbetätigt, federrückgestellt','dv',dv({left:'solenoid'})],
+ ['p18',1,'4/2-Wegeventil, einseitig druckluftbetätigt, federrückgestellt','dv',dv({ways:'4/2',left:'pilot'})],
+ ['p19',1,'4/2-Wegeventil, beidseitig druckluftbetätigt (Impulsventil)','dv',dv({ways:'4/2',left:'pilot',right:'pilot'})],
+ ['p20',1,'4/3-Wegeventil, Mittelstellung gesperrt, beidseitig magnetbetätigt, federzentriert','dv',dv({ways:'4/3',left:'solenoid',right:'solenoid'})],
+ ['p21',1,'5/2-Wegeventil, einseitig druckluftbetätigt, federrückgestellt','dv',dv({ways:'5/2',left:'pilot'})],
+ ['p22',1,'5/2-Wegeventil, beidseitig druckluftbetätigt (Impulsventil)','dv',dv({ways:'5/2',left:'pilot',right:'pilot'})],
+ ['p23',1,'5/2-Wegeventil, einseitig magnetbetätigt, federrückgestellt','dv',dv({ways:'5/2',left:'solenoid'})],
+ ['p24',1,'5/2-Wegeventil, beidseitig magnetbetätigt (Impulsventil)','dv',dv({ways:'5/2',left:'solenoid',right:'solenoid'})],
+ ['p25',1,'5/3-Wegeventil, Mittelstellung gesperrt, federzentriert','dv',dv({ways:'5/3',left:'solenoid',right:'solenoid'})],
+ ['p26',1,'5/3-Wegeventil, Mittelstellung entlüftet, federzentriert','dv',dv({ways:'5/3',center:'exhaust',left:'solenoid',right:'solenoid'})],
+ ['p27',1,'5/3-Wegeventil, Mittelstellung belüftet (unter Druck), federzentriert','dv',dv({ways:'5/3',center:'pressure',left:'solenoid',right:'solenoid'})],
+ ['p28',2,'Rückschlagventil (federbelastet)','chk',{crack:.2},'Lässt Luft nur von 1 nach 2 durch (Kugel hebt vom Sitz ab). Von 2 nach 1 drückt die Luft die Kugel in den Sitz – gesperrt.'],
+ ['p29',2,'Entsperrbares Rückschlagventil','pchk',{},'Wie ein Rückschlagventil (1 → 2). Liegt am Steueranschluss 21 Druck an, wird die Sperre aufgehoben und Luft kann auch von 2 nach 1 strömen.'],
+ ['p30',2,'Wechselventil (ODER-Glied)','or',{},'Der Ausgang 2 wird belüftet, wenn Eingang 1 links ODER Eingang 1 rechts Druck hat. Die Kugel sperrt jeweils den drucklosen Eingang.'],
+ ['p31',2,'Zweidruckventil (UND-Glied)','and',{},'Der Ausgang 2 wird nur belüftet, wenn an BEIDEN Eingängen Druck anliegt (z. B. Zweihandbedienung).'],
+ ['p32',2,'Schnellentlüftungsventil','qex',{},'Luft strömt von 1 nach 2 (zum Zylinder). Wird 1 entlüftet, entweicht die Luft aus 2 direkt über 3 ins Freie – der Zylinder fährt schneller.'],
+ ['p33',2,'Absperrventil (Kugelhahn)','shut',{open:true},'Handbetätigtes Auf/Zu-Ventil. In der Simulation zum Umschalten anklicken.'],
+ ['p34',3,'Drosselventil, einstellbar, beidseitig wirkend','thr',{open:40},'Verengt den Querschnitt in beiden Richtungen – die Luft strömt langsamer. 0 % = geschlossen, 100 % = offen.'],
+ ['p35',3,'Drosselrückschlagventil, einstellbar, einseitig wirkend','tchk',{open:30,rev:false},'Von 1 nach 2 strömt die Luft frei über das Rückschlagventil, von 2 nach 1 nur gedrosselt. Zwischen Ventil und Zylinder eingebaut ergibt das eine Abluftdrosselung.'],
+ ['p36',3,'Blendenventil, einstellbar','orf',{open:50},'Einstellbare Blende: Querschnittsverengung mit kurzer Länge, wirkt in beiden Richtungen.'],
+ ['p37',3,'Konstant-Stromregelventil (2-Wege)','fcv',{q:30},'Hält den Volumenstrom konstant – unabhängig von der Last bzw. Druckdifferenz.'],
+ ['p38',3,'Drosselrückschlagventil mit Schwenkanschluss (für Zylinder)','tchk',{open:30,rev:false},'Wie das Drosselrückschlagventil, wird direkt in den Zylinderanschluss geschraubt. Freier Durchfluss 1 → 2, gedrosselt 2 → 1.'],
+ ['p39',3,'Festdrossel / Festblende','fthr',{size:'mittel'},'Nicht einstellbare Drossel mit festem Bohrungsdurchmesser.'],
+ ['p40',4,'Druckregelventil ohne Sekundärentlüftung','reg',{set:4,relief:false,filter:false},'Hält den Ausgangsdruck 2 auf dem eingestellten Wert (kleiner als Eingangsdruck). Überdruck auf der Ausgangsseite kann nicht abgebaut werden.'],
+ ['p41',4,'Druckregelventil mit Sekundärentlüftung','reg',{set:4,relief:true,filter:false},'Hält den Ausgangsdruck konstant. Steigt der Druck am Ausgang über den Sollwert, wird über die Sekundärentlüftung abgelassen.'],
+ ['p42',4,'Filterdruckregelventil (Filter + Regler)','reg',{set:4,relief:true,filter:true},'Filtert die Druckluft (Raute) und regelt den Ausgangsdruck. Typisch als Wartungseinheit am Anfang der Anlage.'],
+ ['p43',4,'Druckbegrenzungsventil (Sicherheitsventil)','relief',{set:5},'Geschlossen, bis der Druck an 1 den Öffnungsdruck übersteigt – dann wird Luft abgelassen. Schützt die Anlage vor zu hohem Druck.'],
+ ['p44',4,'Druckschaltventil / Zuschaltventil','dv',dv({left:'pilot',right:'springAdj',thr:3})],
+ ['p45',4,'Druckdifferenzventil','dv',dv({ways:'2/2',left:'pilot',right:'pilot',diff:true,thr:1})],
+ ['p46',4,'Pneumatischer Druckschalter (P/E-Wandler)','psw',{set:3,hyst:.5,sig:'Y1'},'Schaltet einen elektrischen Kontakt, sobald der Druck den Schaltdruck erreicht. Der Kontakt steuert hier direkt die Magnetspule mit dem eingetragenen Namen.'],
+ ['p47',5,'Zeitverzögerungsventil, NC, einschaltverzögert','delay',{t:2,no:false},'Steuerluft an 12 füllt über eine Drossel einen Speicher. Erst wenn der Speicher ca. 3 bar erreicht, schaltet das 3/2-Ventil (1 → 2). Zeit über Drossel einstellbar.'],
+ ['p48',5,'Zeitverzögerungsventil, NO, ausschaltverzögert','delay',{t:2,no:true},'Wie das NC-Zeitventil, aber das 3/2-Ventil ist in Ruhe offen (1 → 2) und sperrt erst nach Ablauf der Zeit.'],
+ ['p49',5,'Sanftanlaufventil (Slow-Start-Ventil)','soft',{open:20,sw:3},'Befüllt die Anlage zuerst langsam über eine Drossel. Erreicht der Ausgangsdruck den Umschaltdruck, öffnet es voll.'],
+ ['p50',5,'Vakuumerzeuger / Ejektor (Venturi-Düse)','ejec',{},'Druckluft strömt von 1 durch eine Düse nach 3 und erzeugt dabei am Anschluss U Unterdruck (Vakuum). Mit Vakuumsauger kombinieren.'],
+];
+const PREMAP={};PRE.forEach(a=>PREMAP[a[0]]={id:a[0],cat:a[1],name:a[2],type:a[3],props:a[4],info:a[5],nr:a[0][0]==='p'?+a[0].slice(1):null});
+const EXTRA_INFO={p44:'Schaltet erst um (1 → 2), wenn der Steuerdruck an 12 den an der Feder eingestellten Schaltdruck erreicht. Damit lassen sich Abläufe druckabhängig steuern.',p45:'Schaltet durch (1 → 2), wenn der Druck an Steueranschluss 12 um die eingestellte Differenz höher ist als der Druck an Anschluss 10.'};
+
+function dvName(p){
+  const n=npos(p);let s=p.ways+'-Wegeventil';
+  if(n===2&&(p.ways==='2/2'||p.ways==='3/2'))s+=', '+p.normal;
+  if(n===3)s+=', Mittelstellung '+{closed:'gesperrt',exhaust:'entlüftet',pressure:'belüftet'}[p.center];
+  s+=', '+ACT[p.left];
+  if(p.diff)s+=', Differenzdruck';else if(n===3)s+=' / '+RET3[p.right]+', federzentriert';
+  else s+=', '+(RETURNS.has(p.right)?RET[p.right]:RET[p.right].replace(' → Impulsventil',' (Impulsventil)'));
+  if(p.detent&&MANUAL.has(p.left))s+=', rastend';
+  return s;
+}
+function dvInfo(p){
+  const pos=dvPos(p),d=q=>[...q.paths.map(([a,b])=>`${a} → ${b}`),...(q.bl.length?[q.bl.join(', ')+' gesperrt']:[])].join('; ')||'alle Anschlüsse gesperrt';
+  let s=npos(p)===2?`<b>Ruhestellung</b> (rechtes Feld): ${d(pos[1])}.<br><b>Geschaltet</b> (linkes Feld): ${d(pos[0])}.`:`<b>Mittelstellung</b>: ${d(pos[1])}.<br><b>Links geschaltet</b>: ${d(pos[0])}.<br><b>Rechts geschaltet</b>: ${d(pos[2])}.`;
+  let h='';
+  if(MANUAL.has(p.left))h=p.detent?'Simulation: Betätigung anklicken – rastet ein; erneut klicken – löst.':'Simulation: Betätigung anklicken und gedrückt halten.';
+  else if(MECH.has(p.left))h='Wird vom Zylinder betätigt (rote Marke). Zum Testen auch anklicken.';
+  else if(p.left==='pilot')h='Schaltet, wenn am Steueranschluss Druck ≥ Schaltdruck anliegt.';
+  else if(p.left==='solenoid')h='Simulation: Magnetspule anklicken = Strom ein/aus, oder per Druckschalter ansteuern.';
+  if(npos(p)===2&&!RETURNS.has(p.right))h+=' Impulsventil: bleibt in der zuletzt geschalteten Stellung (Speicherverhalten).';
+  return s+(h?'<br><span style="color:var(--muted)">'+h+'</span>':'');
+}
+
+/* ============ Zustand ============ */
+let S={comps:[],tubes:[],next:1,lbl:'iec',meta:{}};
+let mode='edit',running=false,sel=null,zoom=1,NET=null,SIG=new Set(),HELD=[],undoStack=[];
+const byId=id=>S.comps.find(c=>c.id===id);
+const geom=c=>DEF[c.type].geo(c);
+function initRt(c){c.rt=DEF[c.type].init?DEF[c.type].init(c):{}}
+/* Kennbuchstaben nach DIN EN IEC 81346-2:2020-10 (anpassbar über Datei → Kennbuchstaben) */
+const PFX_CATS=[
+ ['cyl','Zylinder (Antrieb)','MM'],['dvq','Wegeventil, steuert den Antrieb (pneumatisch/elektrisch betätigt)','QM'],
+ ['man','Wegeventil mit Muskelkraftbetätigung (Druckknopf, Pilztaster, Hebel, Pedal …)','SJ'],['mech','Ventil mit mechanischer Betätigung (Rolle, Stößel)','BG'],
+ ['logic','Signalverarbeitung: UND, ODER, Zeitventil, Druckschaltventil','KH'],['chk','Rückschlagventile','RN'],
+ ['flow','Drossel-, Drosselrückschlag-, Strom- und Blendenventile','RN'],['reg','Druckregelventil, Filterdruckregelventil','GP'],
+ ['relief','Druckbegrenzungsventil (Sicherheitsventil)','FL'],['qm','Absperr-, Schnellentlüftungs-, Sanftanlaufventil','RN'],
+ ['psw','Druckschalter (P/E-Wandler)','BP'],['mano','Manometer','PG'],['src','Druckluftquelle','GQ'],['ejec','Vakuumerzeuger (Ejektor)','GP']];
+const PFX_DEF=Object.fromEntries(PFX_CATS.map(c=>[c[0],c[2]]));
+let PFX={...PFX_DEF};try{const st=JSON.parse(localStorage.getItem('pneusim-pfx')||'{}');if(st.chk==='RM')delete st.chk;if(st.qm==='QM')delete st.qm;Object.assign(PFX,st)}catch(e){}
+function lblCat(type,props,pre){
+  if(type==='cyl')return'cyl';if(type==='src')return'src';if(type==='mano')return'mano';if(type==='psw')return'psw';
+  if(type==='dv'){if(pre==='p44'||pre==='p45')return'logic';return MANUAL.has(props.left)?'man':MECH.has(props.left)?'mech':'dvq'}
+  if(['thr','tchk','orf','fcv','fthr'].includes(type))return'flow';
+  if(type==='reg')return'reg';if(type==='relief')return'relief';if(type==='ejec')return'ejec';
+  if(type==='chk'||type==='pchk')return'chk';
+  if(['shut','qex','soft'].includes(type))return'qm';
+  return'logic';
+}
+function lblPre(type,props,pre){
+  if(['sil','node','cup','bom'].includes(type))return null;
+  if(S.lbl==='iec')return['-',PFX[lblCat(type,props,pre)]||'XX'];
+  if(type==='mano')return null;
+  if(type==='cyl')return['1','A'];if(type==='src')return['0','Z'];
+  return['1',type==='dv'&&(MANUAL.has(props.left)||MECH.has(props.left))?'S':'V'];
+}
+function nextLabel(type,props,pre){
+  const lp=lblPre(type,props,pre);if(!lp)return'';const[lead,kb]=lp;
+  const re=new RegExp('^'+lead+kb+'(\\d+)$');let m=0;
+  for(const c of S.comps){const r=re.exec(c.props.label||'');if(r)m=Math.max(m,+r[1])}
+  return lead+kb+(m+1);
+}
+function addComp(pid,x,y,extra={}){
+  const pr=PREMAP[pid],props=JSON.parse(JSON.stringify(pr.props));Object.assign(props,extra);
+  if(props.label===undefined)props.label=nextLabel(pr.type,props,pid);
+  const c={id:'c'+(S.next++),pre:pid,type:pr.type,x:Math.round(x/10)*10,y:Math.round(y/10)*10,props};initRt(c);S.comps.push(c);return c;
+}
+function connect(a,pa,b,pb){S.tubes.push({id:'t'+(S.next++),a:{c:a.id,p:pa},b:{c:b.id,p:pb}})}
+const ser=()=>({app:'PneuSim',comps:S.comps.map(c=>({...c,rt:undefined})),tubes:S.tubes,next:S.next,lbl:S.lbl,meta:S.meta});
+function snap(){undoStack.push(JSON.stringify(ser()));if(undoStack.length>80)undoStack.shift()}
+function relabel(style){
+  snap();S.lbl=style;const map={};
+  const olds=S.comps.map(c=>c.props.label);S.comps.forEach(c=>c.props.label='');
+  S.comps.forEach((c,i)=>{const n=nextLabel(c.type,c.props,c.pre);if(olds[i])map[olds[i]]=n;c.props.label=n});
+  for(const c of S.comps)if(c.type==='cyl')for(const m of c.props.marks||[])if(map[m.n]!==undefined)m.n=map[m.n];
+  changed();updMenu();foot('Kennzeichnung neu vergeben: '+(style==='iec'?'DIN EN IEC 81346-2 (z. B. -SJ1, -QM1, -MM1)':'klassisch (z. B. 1S1, 1V1, 1A1)'));
+}
+function loadState(o){S={comps:o.comps||[],tubes:o.tubes||[],next:o.next||1,lbl:o.lbl||'classic',meta:o.meta||{}};S.comps=S.comps.filter(c=>DEF[c.type]);for(const c of S.comps){if(PREMAP[c.pre])c.props=Object.assign(JSON.parse(JSON.stringify(PREMAP[c.pre].props)),c.props);initRt(c)}const ids=new Set(S.comps.map(c=>c.id));S.tubes=S.tubes.filter(t=>ids.has(t.a.c)&&ids.has(t.b.c));migrateCams();for(const c of S.comps)initRt(c)}
+function undo(){if(mode!=='edit'||!undoStack.length)return;loadState(JSON.parse(undoStack.pop()));sel=null;changed()}
+function save(){if(!S.comps.length)return;try{localStorage.setItem('pneusim-v1',JSON.stringify(ser()))}catch(e){}}
+let PREV=null;
+function changed(){save();render();showProps()}
+
+/* ============ Simulation ============ */
+function build(){
+  const idx=new Map(),par=[];const add=k=>{if(!idx.has(k)){idx.set(k,par.length);par.push(par.length)}return idx.get(k)};
+  add('ATM');const pc={};
+  for(const c of S.comps){const g=geom(c);pc[c.id]=g.ports;for(const p of g.ports)add(c.id+':'+p.n);for(const n of DEF[c.type].internal||[])add(c.id+'#'+n)}
+  const f=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i]}return i};
+  const tc=new Map();
+  for(const t of S.tubes){const ka=t.a.c+':'+t.a.p,kb=t.b.c+':'+t.b.p,a=idx.get(ka),b=idx.get(kb);if(a==null||b==null)continue;par[f(a)]=f(b);tc.set(ka,(tc.get(ka)||0)+1);tc.set(kb,(tc.get(kb)||0)+1)}
+  const map=new Map(),of=new Map();let n=0;
+  for(const[k,i]of idx){const r=f(i);if(!map.has(r))map.set(r,n++);of.set(k,map.get(r))}
+  const cnt=new Float64Array(n),Cb=new Float64Array(n);for(const[,i]of of)cnt[i]++;
+  for(let i=0;i<n;i++)Cb[i]=.1+.06*cnt[i];
+  const fixed=new Uint8Array(n);fixed[of.get('ATM')]=1;
+  for(const c of S.comps)for(const k of DEF[c.type].fixed||[])fixed[of.get(c.id+'#'+k)]=1;
+  return{of,n,Cb,C:new Float64Array(n),P:new Float64Array(n),flow:new Float64Array(n),fixed,tc,pc};
+}
+const E=[];
+const X={c:null,P:null,C:null,
+  N:pn=>NET.of.get(X.c.id+':'+pn),I:k=>NET.of.get(X.c.id+'#'+k),
+  addC:(i,v)=>{if(i!=null)NET.C[i]+=v},
+  edge:(a,b,g,o)=>{if(a==null||b==null||a===b||!(g>0))return;E.push({a,b,g,one:o?.one,cr:o?.cr||0,qm:o?.qm})}};
+const portEnd=(c,pt)=>c.props.ends?.[pt.n]||'open';
+const END_ROT={d:0,u:180,l:90,r:-90};
+function endSym(m,x,y,d,explicit,isEx,blow){
+  let g='';
+  if(m==='open'&&(isEx||explicit))g='<path class="ex" d="M-6,1L6,1L0,10Z"/>';
+  if(m==='open'&&blow)g+=`<path class="blow" d="M-5,${isEx||explicit?12:4}L-9,${isEx||explicit?24:16}M0,${isEx||explicit?12:4}L0,${isEx||explicit?26:18}M5,${isEx||explicit?12:4}L9,${isEx||explicit?24:16}"/>`;
+  else if(m==='sil')g='<path class="ex" d="M0,0L0,4"/><rect x="-5" y="4" width="10" height="11" class="ex" style="fill:var(--paper)"/><path class="ex" d="M-2,4L-2,15M2,4L2,15"/>';
+  else if(m==='plug')g='<path class="ex" d="M0,0L0,6M-6,6L6,6" style="stroke-width:1.8"/>';
+  return g?`<g transform="translate(${x},${y}) rotate(${END_ROT[d]||0})">${g}</g>`:'';
+}
+function simStep(dt){
+  const{P,C,Cb,fixed,flow,n}=NET;X.P=P;X.C=C;C.set(Cb);
+  for(const c of S.comps){const d=DEF[c.type];if(d.cap){X.c=c;d.cap(c,X)}}
+  SIG=new Set();for(const c of S.comps)if(c.type==='psw'&&c.rt.on)SIG.add(c.props.sig);
+  E.length=0;
+  for(const c of S.comps){const d=DEF[c.type];X.c=c;if(d.step)d.step(c,X);
+    for(const pt of NET.pc[c.id])if(!NET.tc.get(c.id+':'+pt.n)){const m=portEnd(c,pt);if(m==='open')X.edge(X.N(pt.n),0,15);else if(m==='sil')X.edge(X.N(pt.n),0,10)}}
+  flow.fill(0);
+  for(const e of E){
+    const dd=P[e.a]-P[e.b];let d=dd;
+    if(e.one){d-=e.cr;if(d<=0)continue}
+    let q=e.g*d;if(e.qm!=null)q=clamp(q,-e.qm,e.qm);
+    const ca=fixed[e.a]?1e9:C[e.a],cb=fixed[e.b]?1e9:C[e.b],lim=Math.abs(dd)*(ca*cb/(ca+cb))/dt*.45;
+    if(Math.abs(q)>lim)q=Math.sign(q)*lim;
+    flow[e.a]-=q;flow[e.b]+=q;
+  }
+  VQ+=Math.max(0,flow[0])*dt;
+  for(let i=0;i<n;i++)if(!fixed[i])P[i]+=flow[i]*dt/C[i];
+  for(const c of S.comps){const d=DEF[c.type];if(d.post){X.c=c;d.post(c,X,dt)}}
+  for(let i=0;i<n;i++)if(!fixed[i])P[i]=clamp(P[i],-.99,16);
+}
+let last=0,VQ=0;
+/* ============ Geräusche (Web Audio) ============ */
+const SND={on:true,ctx:null,hiss:null,buf:null};
+try{SND.on=localStorage.getItem('pneusim-snd')!=='0'}catch(e){}
+function audioInit(){
+  if(!SND.on)return;
+  try{
+    if(SND.ctx){if(SND.ctx.state==='suspended')SND.ctx.resume();return}
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    const ctx=new C(),buf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;
+    const hp=ctx.createBiquadFilter();hp.type='bandpass';hp.frequency.value=3200;hp.Q.value=.6;
+    const g=ctx.createGain();g.gain.value=0;src.connect(hp).connect(g).connect(ctx.destination);src.start();
+    Object.assign(SND,{ctx,buf,hiss:g});
+  }catch(e){}
+}
+function sndHiss(v){if(!SND.ctx||!SND.hiss)return;try{SND.hiss.gain.setTargetAtTime(SND.on?v:0,SND.ctx.currentTime,.04)}catch(e){}}
+function sndClick(){
+  if(!SND.on||!SND.ctx)return;try{const ctx=SND.ctx,t=ctx.currentTime,s=ctx.createBufferSource();s.buffer=SND.buf;
+  const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;f.Q.value=2;const g=ctx.createGain();
+  g.gain.setValueAtTime(.55,t);g.gain.exponentialRampToValueAtTime(.001,t+.045);s.connect(f).connect(g).connect(ctx.destination);s.start(t,Math.random());s.stop(t+.06)}catch(e){}
+}
+function sndThunk(v){
+  if(!SND.on||!SND.ctx)return;try{const ctx=SND.ctx,t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='sine';o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(45,t+.14);
+  g.gain.setValueAtTime(clamp(v,.1,1)*.6,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.2);sndClick()}catch(e){}
+}
+function updSnd(){const b=$('#bSnd');if(b){b.textContent=SND.on?'Ton an':'Ton aus';b.classList.toggle('on',SND.on);b.setAttribute('aria-pressed',String(SND.on))}if(!SND.on)sndHiss(0)}
+function sndFrame(ft){
+  if(!SND.ctx)return;
+  let clicks=0,thunk=0;
+  for(const c of S.comps){const r=c.rt;if(!r)continue;
+    if(r.st!==undefined){if(r._ps!==undefined&&r._ps!==r.st)clicks++;r._ps=r.st}
+    if(c.type==='cyl'){const hit=(r.x>=1&&r._px<1)||(r.x<=0&&r._px>0);if(hit&&Math.abs(r._pv||0)>.25)thunk=Math.max(thunk,Math.abs(r._pv)/1.6);r._px=r.x;r._pv=r.v}}
+  if(clicks)sndClick();if(thunk)sndThunk(thunk);
+  const q=ft>0?VQ/ft:0;sndHiss(running?clamp(q/90,0,1)*.32:0);VQ=0;
+}
+function loop(t){
+  if(mode!=='sim'){sndHiss(0);return}
+  let ft=0;
+  if(running){ft=Math.min(.05,(t-last)/1000||0)*+$('#speed').value;const dt=.0005,k=Math.ceil(ft/dt);for(let i=0;i<k;i++)simStep(ft/k)}
+  sndFrame(ft);
+  last=t;render();
+  requestAnimationFrame(loop);
+}
+const portP=(cid,pn)=>{if(!NET)return 0;const i=NET.of.get(cid+':'+pn);return i==null?0:NET.P[i]};
+const keyP=k=>{if(!NET)return 0;const i=NET.of.get(k);return i==null?0:NET.P[i]};
+
+/* ============ Darstellung ============ */
+const D={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0],n:[0,0]};
+function stubs(a,b){return[[a.x+D[a.d][0]*14,a.y+D[a.d][1]*14],[b.x+D[b.d][0]*14,b.y+D[b.d][1]*14]]}
+function tubePts(t,a,b){
+  if(!t.pts?.length)return route(a,b);
+  const[s,e]=stubs(a,b),av=a.d!=='l'&&a.d!=='r',bv=b.d!=='l'&&b.d!=='r',m=t.pts.map(p=>[p[0],p[1]]);
+  const P=[[a.x,a.y],s];
+  const f=m[0];if(f[0]!==s[0]&&f[1]!==s[1])P.push(av?[s[0],f[1]]:[f[0],s[1]]);
+  P.push(...m);
+  const l=m[m.length-1];if(l[0]!==e[0]&&l[1]!==e[1])P.push(bv?[l[0],e[1]]:[e[0],l[1]]);
+  P.push(e,[b.x,b.y]);
+  return P.filter((p,i)=>!i||p[0]!==P[i-1][0]||p[1]!==P[i-1][1]);
+}
+function simplify(P){
+  let Q=P.filter((p,i)=>!i||p[0]!==P[i-1][0]||p[1]!==P[i-1][1]);
+  let ch=true;while(ch){ch=false;for(let i=2;i<Q.length-2;i++){const a=Q[i-1],b=Q[i],c=Q[i+1];if((a[0]===b[0]&&b[0]===c[0])||(a[1]===b[1]&&b[1]===c[1])){Q.splice(i,1);ch=true;break}}}
+  return Q;
+}
+function route(a,b){
+  const s=[a.x+D[a.d][0]*14,a.y+D[a.d][1]*14],e=[b.x+D[b.d][0]*14,b.y+D[b.d][1]*14];
+  const av=a.d!=='l'&&a.d!=='r',bv=b.d!=='l'&&b.d!=='r',pts=[[a.x,a.y],s];
+  if(av&&bv){let m=(s[1]+e[1])/2;if(a.d==='u'&&b.d==='u')m=Math.min(s[1],e[1]);if(a.d==='d'&&b.d==='d')m=Math.max(s[1],e[1]);pts.push([s[0],m],[e[0],m])}
+  else if(!av&&!bv){let m=(s[0]+e[0])/2;if(a.d==='l'&&b.d==='l')m=Math.min(s[0],e[0]);if(a.d==='r'&&b.d==='r')m=Math.max(s[0],e[0]);pts.push([m,s[1]],[m,e[1]])}
+  else if(av)pts.push([s[0],e[1]]);else pts.push([e[0],s[1]]);
+  pts.push(e,[b.x,b.y]);
+  return pts.filter((p,i)=>!i||p[0]!==pts[i-1][0]||p[1]!==pts[i-1][1]);
+}
+const tubeStyle=p=>p<-.1?'stroke:#14965a;stroke-width:3':p>=.25?`stroke:var(--blue);stroke-width:${(2.4+Math.min(p,8)*.2).toFixed(2)}`:'stroke:var(--tube0);stroke-width:2';
+function portMap(){const PP=new Map();for(const c of S.comps)for(const p of geom(c).ports)PP.set(c.id+':'+p.n,{x:c.x+p.x,y:c.y+p.y,d:p.d,p,c});return PP}
+function render(){
+  const r=scene({sim:mode==='sim',showPv:$('#showP').checked});
+  $('#world').innerHTML=`<g>${r.T}</g><g>${r.C}</g><g>${r.Q}</g><g id="ov"></g>`;
+  $('#cv').classList.toggle('sim',mode==='sim');
+  $('#empty').hidden=S.comps.length>0;
+}
+function scene({sim=false,showPv=false,print=false}={}){
+  const PP=portMap(),tc=new Map(),bb=[1e9,1e9,-1e9,-1e9],grow=(x,y)=>{bb[0]=Math.min(bb[0],x);bb[1]=Math.min(bb[1],y);bb[2]=Math.max(bb[2],x);bb[3]=Math.max(bb[3],y)};
+  for(const t of S.tubes)for(const e of[t.a,t.b]){const k=e.c+':'+e.p;tc.set(k,(tc.get(k)||0)+1)}
+  let T='',C='',Q='';
+  for(const t of S.tubes){
+    const a=PP.get(t.a.c+':'+t.a.p),b=PP.get(t.b.c+':'+t.b.p);if(!a||!b)continue;
+    const P=tubePts(t,a,b),pts=P.map(p=>p.join(',')).join(' '),s=!print&&sel?.t===t.id;P.forEach(q=>grow(q[0],q[1]));
+    T+=`<g data-t="${t.id}"><polyline points="${pts}" class="tube-hit"/><polyline points="${pts}" class="tube${s?' sel':''}"${sim&&!s?` style="${tubeStyle(portP(t.a.c,t.a.p))}"`:''}/>`;
+    if(s&&!sim)for(let i=1;i<P.length-2;i++){const[x1,y1]=P[i],[x2,y2]=P[i+1];if(Math.hypot(x2-x1,y2-y1)<16)continue;T+=`<rect class="seg" x="${(x1+x2)/2-5}" y="${(y1+y2)/2-5}" width="10" height="10" style="cursor:${x1===x2?'ew-resize':'ns-resize'}"/>`}
+    T+='</g>';
+  }
+  for(const c of S.comps){
+    const d=DEF[c.type],g=geom(c),b=g.bbox,o={sim,P:pn=>portP(c.id,pn),coil:S=>SIG.has(S==='L'?c.props.coilL:c.props.coilR)||c.rt['coil'+S]};
+    grow(c.x+b.x,c.y+b.y-16);grow(c.x+b.x+b.w,c.y+b.y+b.h);
+    C+=`<g data-c="${c.id}" class="comp" transform="translate(${c.x},${c.y})"><rect class="hit" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"/>`;
+    if(!print&&sel?.c===c.id)C+=`<rect class="selbox" x="${b.x-4}" y="${b.y-4}" width="${b.w+8}" height="${b.h+8}" rx="4"/>`;
+    C+=d.draw(c,o);
+    if(c.props.label)C+=tx(b.x,b.y-4,c.props.label,'lbl','start');
+    C+='</g>';
+    for(const p of g.ports){
+      const k=c.id+':'+p.n,x=c.x+p.x,y=c.y+p.y,n=tc.get(k)||0;
+      if(!n&&p.d!=='n')Q+=endSym(portEnd(c,p),x,y,p.d,!!c.props.ends?.[p.n],p.k==='ex',sim&&portP(c.id,p.n)>.3);
+      if(n>=2)Q+=`<circle class="jn" cx="${x}" cy="${y}" r="3.6"/>`;
+      if(c.type!=='dv'&&c.type!=='delay'&&p.lab&&!['src','cyl','mano','sil','cup','node'].includes(c.type)){const o={u:[4,12,'start'],d:[4,-5,'start'],l:[2,-5,'start'],r:[-2,-5,'end'],n:[4,-5,'start']}[p.d];Q+=tx(x+o[0],y+o[1],p.lab,'plab',o[2])}
+      if(sim&&showPv&&(n||p.k!=='ex')){const v=portP(c.id,p.n);Q+=`<g transform="translate(${x+6},${y+(p.d==='u'?-16:p.d==='d'?6:-18)})"><rect width="30" height="13" rx="3" class="pvb" opacity=".88"/><text x="15" y="10" class="pv" text-anchor="middle" style="font-size:9.5px">${fmt(v)}</text></g>`}
+      if(print&&n<2)Q+=`<circle cx="${x}" cy="${y}" r="2.4" style="fill:#fff;stroke:#999;stroke-width:.8"/>`;
+      if(!sim&&!print)Q+=`<circle class="port" data-c="${c.id}" data-p="${esc(p.n)}" cx="${x}" cy="${y}" r="4.2"><title>Anschluss ${esc(p.lab||p.n)}</title></circle>`;
+    }
+  }
+  return{T,C,Q,bb};
+}
+
+/* ============ Bibliothek ============ */
+function preview(pid){
+  const pr=PREMAP[pid],c={id:'pv',type:pr.type,props:JSON.parse(JSON.stringify(pr.props)),x:0,y:0};initRt(c);
+  const keep0=S;S={comps:[],tubes:[]};const g=geom(c);S=keep0,b=g.bbox,o={sim:false,P:()=>0,coil:()=>0};let ports='';
+  for(const p of g.ports)if(p.k==='ex')ports+=`<path class="ex" d="M${p.x-6},${p.y}L${p.x+6},${p.y}L${p.x},${p.y+9}Z"/>`;
+  const keep=S;S={comps:[],tubes:[]};const svg=DEF[pr.type].draw(c,o);S=keep;
+  return`<svg viewBox="${b.x-4} ${b.y-4} ${b.w+8} ${b.h+8}" aria-hidden="true">${svg}${ports}</svg>`;
+}
+function libName(pr){return pr.name}
+function buildLib(){
+  const q=$('#q').value.trim().toLowerCase();let h='';
+  CATS.forEach((cat,i)=>{
+    const items=PRE.filter(a=>a[1]===i).map(a=>PREMAP[a[0]]).filter(pr=>!q||(pr.name+' '+(pr.nr??'')).toLowerCase().includes(q));
+    if(!items.length)return;
+    h+=`<details ${q?'open':''}><summary>${esc(cat)} <span style="color:var(--muted);font-weight:400">(${items.length})</span></summary>`;
+    for(const pr of items)h+=`<button class="item" draggable="true" data-pre="${pr.id}" title="${esc(pr.name)}">${preview(pr.id)}<span>${pr.nr?`<b>${pr.nr}</b>`:''}${esc(libName(pr))}</span></button>`;
+    h+='</details>';
+  });
+  $('#libList').innerHTML=h||'<p style="padding:12px;color:var(--muted)">Nichts gefunden.</p>';
+}
+
+/* ============ Eigenschaften ============ */
+function compTitle(c){return c.type==='dv'?dvName(c.props):PREMAP[c.pre].name}
+function showProps(){
+  const el=$('#side');
+  if(!sel){el.innerHTML=`<h2>${mode==='sim'?'Simulation läuft':'Schaltung aufbauen'}</h2>
+    ${mode==='sim'?`<ol><li>Taster anklicken und halten – rastende Taster einmal klicken.</li><li>Magnetspulen anklicken = Strom ein/aus.</li><li>Bauteil anklicken, um Drücke und Einstellungen zu sehen. Drosseln, Drücke und Zeiten lassen sich auch während der Simulation verstellen.</li><li>Zum Ändern der Schaltung: „Bearbeiten“.</li></ol>`
+    :`<ol><li>Bauteil links anklicken oder auf die Fläche ziehen.</li><li>Von einem blauen Anschlusskreis zu einem anderen ziehen = Leitung.</li><li>Bauteil anklicken = Einstellungen (z. B. Betätigung, Federrückstellung, Raste).</li><li>„Simulation starten“ und testen.</li></ol>`}
+    <div class="legend"><b style="margin-top:8px">Leitungsfarben in der Simulation</b><span><i style="border-color:var(--blue);border-top-width:4px"></i>unter Druck</span><span><i style="border-color:var(--tube0)"></i>drucklos</span><span><i style="border-color:#14965a"></i>Vakuum (Unterdruck)</span></div>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px">${S.comps.length} Bauteile, ${S.tubes.length} Leitungen</p>`;return}
+  if(sel.t){const t=S.tubes.find(x=>x.id===sel.t);el.innerHTML=`<h2>Leitung</h2><p class="info">Verbindet zwei Anschlüsse. Zum Verschieben einen Leitungsabschnitt (orangefarbenes Quadrat) ziehen. Doppelklick auf die Leitung = automatisch neu verlegen. Löschen mit der Entf-Taste.</p><div class="row"><button id="pReset" ${mode==='sim'||!t?.pts?'disabled':''}>Automatisch verlegen</button><button id="pDel" ${mode==='sim'?'disabled':''}>Leitung löschen</button></div>`;$('#pDel').onclick=delSel;$('#pReset').onclick=()=>{snap();delete t.pts;changed()};return}
+  const c=byId(sel.c);if(!c){sel=null;return showProps()}
+  const d=DEF[c.type],pr=PREMAP[c.pre],sim=mode==='sim';
+  const info=c.type==='dv'?(EXTRA_INFO[c.pre]?EXTRA_INFO[c.pre]+'<br><br>':'')+dvInfo(c.props):esc(pr.info||'');
+  let h=`<div class="nr">${pr.nr?'Ventil Nr. '+pr.nr+' · ':''}DIN ISO 1219</div><h2>${esc(compTitle(c))}</h2>${sim||c.type==='node'?'':'<button id="pCfg" class="pri" style="width:100%;margin-top:8px">Konfigurieren … (Doppelklick)</button>'}<div class="info">${info}${markInfo(c)}</div>`;
+  if(!['node','sil','bom'].includes(c.type))h+=`<label class="f">Kennzeichnung<input type="text" data-k="label" value="${esc(c.props.label)}"></label>`;
+  for(const f of d.fields?d.fields(c):[]){
+    const v=c.props[f.k],dis=sim&&f.st?' disabled':'';
+    if(f.t==='sel')h+=`<label class="f">${esc(f.l)}<select data-k="${f.k}"${f.st?' data-st="1"':''}${f.bool?' data-bool="1"':''}${dis}>${Object.entries(f.o).map(([k,l])=>`<option value="${esc(k)}"${String(v)===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+    else if(f.t==='rng')h+=`<label class="f">${esc(f.l)} <small id="v_${f.k}">${f.u==='%'?v:fmt2(v)} ${f.u}</small><input type="range" data-k="${f.k}" data-u="${f.u}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"></label>`;
+    else if(f.t==='chk')h+=`<label class="chk"><input type="checkbox" data-k="${f.k}"${v?' checked':''}${dis}> ${esc(f.l)}</label>`;
+    else if(f.t==='num')h+=`<label class="f">${esc(f.l)} <small>${esc(f.u)}</small><input type="number" data-k="${f.k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v??''}"${dis}></label>`;
+    else h+=`<label class="f">${esc(f.l)}<input type="text" data-k="${f.k}" value="${esc(v)}"></label>`;
+  }
+  h+=`<div id="live"></div><div class="row"><button id="pDup" ${sim?'disabled':''}>Duplizieren</button><button id="pDel" ${sim?'disabled':''}>Löschen</button></div>`;
+  if(sim&&c.type==='dv')h+=`<p style="font-size:12.5px;color:var(--muted)">Bauart und Betätigung lassen sich nur im Bearbeiten-Modus ändern.</p>`;
+  el.innerHTML=h;
+  el.querySelectorAll('[data-k]').forEach(inp=>{
+    const k=inp.dataset.k;
+    const apply=(commit)=>{
+      let v=inp.type==='checkbox'?inp.checked:inp.type==='range'?+inp.value:inp.value;
+      if(inp.dataset.bool)v=v==='true';
+      if(commit&&!sim)snap();
+      if(inp.type==='number')v=+v||0;
+      if(k==='label')renameMarks(c.props.label,v);
+      const old=c.props.left;c.props[k]=v;
+      if(c.type==='dv'&&inp.dataset.st){fixDv(c,k,old);initRt(c);cleanTubes()}
+      if(c.type==='cyl'&&k==='dw'){cleanTubes()}
+      if(c.type==='cyl'&&k==='x0'&&!sim)initRt(c);
+      if(c.type==='dv'&&k==='label'){}
+      if(inp.type==='range'){const s=$('#v_'+k);if(s)s.textContent=(inp.dataset.u==='%'?v:fmt2(v))+' '+inp.dataset.u}
+      save();render();
+      if(inp.dataset.st||k==='dw'||k==='left'||k==='detent')showProps();
+    };
+    if(inp.type==='range'){inp.addEventListener('pointerdown',()=>{if(!sim)snap()});inp.addEventListener('input',()=>apply(false))}
+    else if(inp.type==='text'){inp.addEventListener('focus',()=>{if(!sim)snap()});inp.addEventListener('input',()=>apply(false))}
+    else inp.addEventListener('change',()=>apply(true));
+  });
+  $('#pDel').onclick=delSel;$('#pDup').onclick=dupSel;if($('#pCfg'))$('#pCfg').onclick=()=>openCfg(c);
+  updLive();
+}
+const fmt2=v=>(+v).toFixed(v%1&&String(v).split('.')[1]?.length>1?2:1);
+function fixDv(c,k,oldLeft){
+  const p=c.props,n=npos(p);
+  if(n===3&&!RET3[p.right])p.right=RET3[p.left]?p.left:'pilot';
+  if(n===2&&!RET[p.right])p.right='spring';
+  if(k==='ways'&&n===2&&!['spring','springAdj','none'].includes(p.right)&&p.right!==p.left)p.right='spring';
+  if(k==='left'){p.detent=['mushroom','selector','key'].includes(p.left);
+  }
+}
+function markInfo(c){
+  if(c.type==='dv'&&MECH.has(c.props.left)){const m=marksOf(c.props.label);return'<br><br><b>Schaltmarke:</b> '+(m.length?m.map(x=>esc(x.c.props.label)+' bei '+x.pos+' %').join(', '):'<span style="color:var(--red)">keine – Ventil wird vom Zylinder nicht betätigt. Per Doppelklick festlegen.</span>')}
+  if(c.type==='cyl'){const m=c.props.marks||[];return'<br><br><b>Schaltmarken:</b> '+(m.length?m.map(x=>esc(x.n)+' bei '+x.pos+' %').join(', '):'keine')}
+  return'';
+}
+function cleanTubes(){const PP=portMap();S.tubes=S.tubes.filter(t=>PP.has(t.a.c+':'+t.a.p)&&PP.has(t.b.c+':'+t.b.p))}
+function updLive(){
+  const el=$('#live');if(!el||!sel?.c)return;const c=byId(sel.c);if(!c)return;
+  if(mode!=='sim'){el.innerHTML='';return}
+  const rows=[];for(const p of geom(c).ports)rows.push(['Anschluss '+(p.lab||p.n),fmt(portP(c.id,p.n))+' bar']);
+  const d=DEF[c.type];if(d.live)rows.push(...d.live(c,keyP));
+  el.innerHTML='<b>Messwerte</b><table>'+rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')+'</table>';
+}
+setInterval(()=>{if(mode==='sim')updLive()},200);
+
+/* ============ Bearbeiten ============ */
+function delSel(){
+  if(mode!=='edit'||!sel)return;snap();
+  if(sel.t)S.tubes=S.tubes.filter(t=>t.id!==sel.t);
+  else{S.comps=S.comps.filter(c=>c.id!==sel.c);S.tubes=S.tubes.filter(t=>t.a.c!==sel.c&&t.b.c!==sel.c)}
+  sel=null;changed();
+}
+function dupSel(){
+  if(mode!=='edit'||!sel?.c)return;const c=byId(sel.c);snap();
+  const props=JSON.parse(JSON.stringify(c.props));delete props.label;
+  const n=addComp(c.pre,c.x+40,c.y+40,props);sel={c:n.id};changed();
+}
+const stage=$('#stage'),cv=$('#cv');
+function setZoom(z){zoom=clamp(z,.4,2);cv.setAttribute('width',WW*zoom);cv.setAttribute('height',WH*zoom);$('#world').setAttribute('transform',`scale(${zoom})`);cv.style.backgroundSize=`${20*zoom}px ${20*zoom}px`}
+function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/zoom,y:(e.clientY-r.top)/zoom}}
+let drag=null,wire=null,pan=null,segDrag=null,lastDown={id:null,t:0};
+cv.addEventListener('pointerdown',e=>{
+  if(e.button>0)return;
+  const w=toWorld(e),pEl=e.target.closest('.port'),aEl=e.target.closest('[data-act]'),cEl=e.target.closest('[data-c]'),tEl=e.target.closest('[data-t]');
+  if(mode==='edit'&&pEl){const PP=portMap(),p=PP.get(pEl.dataset.c+':'+pEl.dataset.p);wire={c:pEl.dataset.c,p:pEl.dataset.p,x:p.x,y:p.y,cx:e.clientX,cy:e.clientY};e.preventDefault();return}
+  if(mode==='sim'){
+    if(cEl){const c=byId(cEl.dataset.c);const d=DEF[c.type];if(d.click)d.click(c,aEl?.dataset.act,e);if(sel?.c!==c.id){sel={c:c.id};showProps()}save()}
+    else{pan={x:e.clientX,y:e.clientY,sl:stage.scrollLeft,st:stage.scrollTop}}
+    return;
+  }
+  if(cEl){const c=byId(cEl.dataset.c);
+    const now=performance.now();if(lastDown.id===c.id&&now-lastDown.t<450&&c.type!=='node'){lastDown={id:null,t:0};drag=null;sel={c:c.id};render();showProps();openCfg(c);return}
+    lastDown={id:c.id,t:now};sel={c:c.id};if(!$('main').classList.contains('open'))foot('Doppelklick auf das Bauteil öffnet das Fenster „Konfigurieren“.');drag={c,dx:w.x-c.x,dy:w.y-c.y,pre:JSON.stringify({comps:S.comps.map(c=>({...c,rt:undefined})),tubes:S.tubes,next:S.next}),moved:false};render();showProps()}
+  else if(tEl){
+    const t=S.tubes.find(x=>x.id===tEl.dataset.t);sel={t:t.id};
+    const PP=portMap(),a=PP.get(t.a.c+':'+t.a.p),b=PP.get(t.b.c+':'+t.b.p);
+    if(a&&b){
+      const now=performance.now();
+      if(lastDown.id===t.id&&now-lastDown.t<450){lastDown={id:null,t:0};snap();delete t.pts;changed();foot('Leitung automatisch neu verlegt.');return}
+      lastDown={id:t.id,t:now};
+      let P=tubePts(t,a,b),k=-1,bd=1e9;
+      for(let i=1;i<P.length-2;i++){const[x1,y1]=P[i],[x2,y2]=P[i+1],L2=(x2-x1)**2+(y2-y1)**2,u=L2?clamp(((w.x-x1)*(x2-x1)+(w.y-y1)*(y2-y1))/L2,0,1):0,d=Math.hypot(w.x-(x1+u*(x2-x1)),w.y-(y1+u*(y2-y1)));if(d<bd){bd=d;k=i}}
+      if(k>0&&bd<14){
+        P=P.map(p=>[p[0],p[1]]);
+        if(k===1){P.splice(2,0,[P[1][0],P[1][1]]);k=2}
+        if(k+1===P.length-2){P.splice(k+1,0,[P[k+1][0],P[k+1][1]])}
+        const hor=P[k][1]===P[k+1][1];
+        segDrag={t,P,k,hor,start:hor?w.y:w.x,o:hor?P[k][1]:P[k][0],pre:JSON.stringify(ser()),moved:false};
+      }
+    }
+    render();showProps()}
+  else{if(sel){sel=null;render();showProps()}pan={x:e.clientX,y:e.clientY,sl:stage.scrollLeft,st:stage.scrollTop}}
+});
+window.addEventListener('pointermove',e=>{
+  if(wire){const w=toWorld(e);let o=`<line x1="${wire.x}" y1="${wire.y}" x2="${w.x}" y2="${w.y}" class="wire"/>`;
+    let nearPort=false;for(const[k,p]of portMap()){if(k!==wire.c+':'+wire.p&&Math.hypot(p.x-w.x,p.y-w.y)<14){nearPort=true;o+=`<circle cx="${p.x}" cy="${p.y}" r="8" class="hov"/>`;break}}
+    if(!nearPort){const h=nearestTube(w,9);if(h){const a=h.P;o+=`<polyline points="${a.map(p=>p.join(',')).join(' ')}" class="hovt"/><circle cx="${h.J[0]}" cy="${h.J[1]}" r="5" class="hovj"/>`}}
+    $('#ov').innerHTML=o;return}
+  if(drag){const w=toWorld(e),nx=Math.round((w.x-drag.dx)/10)*10,ny=Math.round((w.y-drag.dy)/10)*10;if(nx!==drag.c.x||ny!==drag.c.y){if(!drag.moved){undoStack.push(drag.pre);drag.moved=true}drag.c.x=clamp(nx,40,WW-60);drag.c.y=clamp(ny,40,WH-40);render()}return}
+  if(segDrag){const w=toWorld(e),g=segDrag,v=Math.round((g.o+(g.hor?w.y:w.x)-g.start)/10)*10;
+    if(v!==(g.hor?g.P[g.k][1]:g.P[g.k][0])){if(!g.moved){undoStack.push(g.pre);g.moved=true}const i=g.hor?1:0;g.P[g.k][i]=v;g.P[g.k+1][i]=v;g.t.pts=simplify(g.P).slice(2,-2);if(!g.t.pts.length)g.t.pts=g.P.slice(2,-2);render()}return}
+  if(pan){stage.scrollLeft=pan.sl-(e.clientX-pan.x);stage.scrollTop=pan.st-(e.clientY-pan.y)}
+});
+window.addEventListener('pointerup',e=>{
+  if(wire){const w=toWorld(e),PP=portMap();let best=null,bd=14;
+    for(const[k,p]of PP){const d=Math.hypot(p.x-w.x,p.y-w.y);if(d<bd&&k!==wire.c+':'+wire.p){bd=d;best=k}}
+    if(!best&&Math.hypot(e.clientX-wire.cx,e.clientY-wire.cy)>=6){const h=nearestTube(w,9);
+      if(h){const from={c:wire.c,p:wire.p},own=(h.t.a.c===from.c&&h.t.a.p===from.p)||(h.t.b.c===from.c&&h.t.b.p===from.p);
+        wire=null;if(own){changed();foot('Die Leitung beginnt schon an diesem Anschluss.');return}
+        snap();joinTube(h,from);changed();foot('Abzweig gesetzt: Die neue Leitung ist mit der bestehenden Leitung verbunden.');return}}
+    if(!best&&Math.hypot(e.clientX-wire.cx,e.clientY-wire.cy)<6){const wc=wire;wire=null;$('#ov').innerHTML='';portMenu(wc.c,wc.p,e.clientX,e.clientY);return}
+    if(best){const[bc,...rest]=best.split(':'),bp=rest.join(':');
+      const dup=S.tubes.some(t=>(t.a.c===wire.c&&t.a.p===wire.p&&t.b.c===bc&&t.b.p===bp)||(t.b.c===wire.c&&t.b.p===wire.p&&t.a.c===bc&&t.a.p===bp));
+      if(!dup){snap();S.tubes.push({id:'t'+(S.next++),a:{c:wire.c,p:wire.p},b:{c:bc,p:bp}});foot('Leitung verbunden.')}}
+    wire=null;changed();return}
+  if(drag){if(drag.moved)save();drag=null}
+  if(segDrag){if(segDrag.moved){const g=segDrag;g.t.pts=g.t.pts.map(p=>[p[0],p[1]]);save();showProps()}segDrag=null}
+  pan=null;
+  if(HELD.length){HELD=HELD.filter(([c,s,id])=>{if(id===undefined||id===e.pointerId){c.rt['held'+s]=0;return false}return true})}
+});
+function releaseShift(){let any=0;for(const c of S.comps)if(c.rt&&(c.rt.shL||c.rt.shR)){c.rt.shL=c.rt.shR=0;any=1}if(any&&mode==='sim')foot()}
+window.addEventListener('keyup',e=>{if(e.key==='Shift')releaseShift()});
+window.addEventListener('blur',releaseShift);
+window.addEventListener('pointercancel',()=>{segDrag=null;for(const[c,s]of HELD)c.rt['held'+s]=0;HELD=[];wire=null;drag=null;pan=null});
+stage.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();setZoom(zoom*(e.deltaY<0?1.1:.9))}},{passive:false});
+window.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea,select')||document.querySelector('.dlg.open'))return;
+  if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delSel()}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();dupSel()}
+  else if(e.key==='Escape'){sel=null;wire=null;render();showProps()}
+});
+/* Bibliothek: Klick oder Ziehen */
+$('#libList').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;if(mode!=='edit')setMode('edit');snap();
+  const x=(stage.scrollLeft+stage.clientWidth/2)/zoom-40+(S.comps.length%5)*20,y=(stage.scrollTop+stage.clientHeight/2)/zoom-30+(S.comps.length%5)*20;
+  const c=addComp(b.dataset.pre,x,y);sel={c:c.id};changed();foot('Eingefügt: '+PREMAP[b.dataset.pre].name+' – jetzt verschieben und anschließen.')});
+$('#libList').addEventListener('dragstart',e=>{const b=e.target.closest('.item');if(b)e.dataTransfer.setData('text/plain',b.dataset.pre)});
+stage.addEventListener('dragover',e=>e.preventDefault());
+stage.addEventListener('drop',e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(!PREMAP[id])return;if(mode!=='edit')setMode('edit');snap();const w=toWorld(e);const c=addComp(id,w.x,w.y);sel={c:c.id};changed()});
+$('#q').addEventListener('input',buildLib);
+
+/* ============ Modus ============ */
+function setMode(m,run=true){
+  mode=m;
+  if(m==='sim'){NET=build();buildMarks();running=run;last=performance.now();requestAnimationFrame(loop)}
+  else{running=false;NET=null;SIG=new Set();for(const c of S.comps)initRt(c)}
+  $('#bEdit').classList.toggle('on',m==='edit');
+  $('#bRun').textContent=m==='sim'?'■ Stopp':'▶ Simulation starten';$('#bRun').classList.toggle('pri',m==='edit');
+  $('#bPause').disabled=m!=='sim';$('#bPause').textContent=m==='sim'&&!running?'▶ Weiter':'❚❚ Pause';
+  $('#modeBadge').textContent=m==='sim'?(running?'Simulation läuft':'Simulation pausiert'):'Bearbeiten';$('#modeBadge').classList.toggle('sim',m==='sim');
+  foot();render();showProps();
+}
+function foot(msg){$('#foot').innerHTML=msg?esc(msg):mode==='sim'?'<b>Simulation:</b> Taster anklicken (halten) · rastende Taster/Magnetspulen per Klick schalten · Bauteil anklicken = Messwerte':'<b>Bearbeiten:</b> Bauteile hinzufügen · Anschluss zu Anschluss ziehen = Leitung · Entf = löschen · Strg+Z = rückgängig · leere Fläche ziehen = verschieben'}
+$('#bEdit').onclick=()=>setMode('edit');
+$('#bRun').onclick=()=>{audioInit();setMode(mode==='sim'?'edit':'sim')};
+$('#bSnd').onclick=()=>{SND.on=!SND.on;try{localStorage.setItem('pneusim-snd',SND.on?'1':'0')}catch(e){}if(SND.on)audioInit();updSnd()};
+cv.addEventListener('pointerdown',()=>{if(mode==='sim')audioInit()},true);
+$('#bPause').onclick=()=>{running=!running;last=performance.now();setMode('sim',running)};
+$('#showP').onchange=render;
+$('#bZi').onclick=()=>setZoom(zoom*1.15);$('#bZo').onclick=()=>setZoom(zoom/1.15);
+function newCircuit(){setMode('edit');snap();S={comps:[],tubes:[],next:1,lbl:S.lbl||'iec',meta:{}};sel=null;changed();foot('Neue, leere Schaltung. Mit „Rückgängig“ zurückholen.')}
+$('#bUndo').onclick=undo;
+$('#bHelp').onclick=()=>$('#dlgHelp').classList.add('open');$('#bCloseHelp').onclick=()=>$('#dlgHelp').classList.remove('open');
+function openSave(){$('#jsonTxt').value=JSON.stringify(ser());$('#saveMsg').textContent='';$('#dlgSave').classList.add('open')}
+$('#bFileSave').onclick=()=>dl(fname('json'),JSON.stringify(ser(),null,1),$('#saveMsg'));
+$('#bCloseSave').onclick=()=>$('#dlgSave').classList.remove('open');
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#jsonTxt').value);$('#saveMsg').textContent='Kopiert.'}catch(e){$('#jsonTxt').select();$('#saveMsg').textContent='Bitte markierten Text mit Strg+C kopieren.'}};
+function loadJSON(txt){try{const o=JSON.parse(txt);setMode('edit');snap();loadState(o);sel=null;changed();$('#dlgSave').classList.remove('open');foot('Schaltung geladen.')}catch(e){$('#saveMsg').textContent='Das ist keine gültige PneuSim-Schaltung.'}}
+$('#bLoadTxt').onclick=()=>loadJSON($('#jsonTxt').value);
+$('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(loadJSON);e.target.value=''};
+document.querySelectorAll('.dlg').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.classList.remove('open')}));
+
+/* ============ Leitung auf Leitung: Abzweig ============ */
+function nearestTube(w,maxd){
+  const PP=portMap();let best=null;
+  for(const t of S.tubes){const a=PP.get(t.a.c+':'+t.a.p),b=PP.get(t.b.c+':'+t.b.p);if(!a||!b)continue;
+    const P=tubePts(t,a,b);
+    for(let k=0;k<P.length-1;k++){const[x1,y1]=P[k],[x2,y2]=P[k+1],L2=(x2-x1)**2+(y2-y1)**2;if(!L2)continue;
+      const u=clamp(((w.x-x1)*(x2-x1)+(w.y-y1)*(y2-y1))/L2,0,1),px=x1+u*(x2-x1),py=y1+u*(y2-y1),d=Math.hypot(w.x-px,w.y-py);
+      if(d<maxd&&(!best||d<best.d)){let J;
+        if(y1===y2){const lo=Math.min(x1,x2),hi=Math.max(x1,x2);let jx=Math.round(px/10)*10;if(jx<lo||jx>hi)jx=Math.round(px);J=[jx,y1]}
+        else{const lo=Math.min(y1,y2),hi=Math.max(y1,y2);let jy=Math.round(py/10)*10;if(jy<lo||jy>hi)jy=Math.round(py);J=[x1,jy]}
+        best={t,P,k,J,d}}}}
+  return best;
+}
+function joinTube(h,from){
+  const{t,P,k,J}=h;
+  const n=addComp('node',J[0],J[1]);n.x=J[0];n.y=J[1];
+  const pre=P.slice(2,k+1).map(p=>[p[0],p[1]]),post=P.slice(k+1,P.length-2).map(p=>[p[0],p[1]]);
+  const t1={id:'t'+(S.next++),a:t.a,b:{c:n.id,p:'1'}},t2={id:'t'+(S.next++),a:{c:n.id,p:'1'},b:t.b};
+  if(t.pts&&pre.length)t1.pts=pre;if(t.pts&&post.length)t2.pts=post;
+  S.tubes.splice(S.tubes.indexOf(t),1,t1,t2);
+  S.tubes.push({id:'t'+(S.next++),a:{c:from.c,p:from.p},b:{c:n.id,p:'1'}});
+}
+
+/* ============ Offene Anschlüsse: Pop-up ============ */
+const pm=$('#portMenu');
+function portMenu(cid,pn,cx,cy){
+  const c=byId(cid);if(!c)return;const pt=geom(c).ports.find(q=>q.n===pn);if(!pt)return;
+  const k=cid+':'+pn;
+  if(S.tubes.some(t=>t.a.c+':'+t.a.p===k||t.b.c+':'+t.b.p===k)){foot('Dieser Anschluss ist bereits verbunden. Zum Verbinden von hier zu einem anderen Anschluss ziehen.');return}
+  const cur=portEnd(c,pt),def='open';
+  const opts=[['open','Offen – Luft strömt ins Freie','<path class="ex" d="M-6,1L6,1L0,10Z"/>'],['sil','Schalldämpfer','<path class="ex" d="M0,0L0,4"/><rect x="-5" y="4" width="10" height="11" class="ex"/><path class="ex" d="M-2,4L-2,15M2,4L2,15"/>'],['plug','Verschlossen (Blindstopfen)','<path class="ex" d="M0,0L0,6M-6,6L6,6" style="stroke-width:1.8"/>']];
+  pm.innerHTML=`<b>Anschluss ${esc(pt.lab||pn)}${c.props.label?' · '+esc(c.props.label):''}</b><small>Nicht verbunden – ohne Blindstopfen bläst hier Luft ins Freie.</small>`+opts.map(([v,l,ic])=>`<button data-end="${v}" class="${cur===v?'cur':''}"><svg viewBox="-10 -3 20 22" width="22" height="24" aria-hidden="true"><line x1="0" y1="-3" x2="0" y2="0" class="ex"/>${ic}</svg><span>${l}${v===def?' <small>(Standard)</small>':''}</span>${cur===v?'<i>✓</i>':''}</button>`).join('')+`<small style="margin-top:4px">Tipp: Zum Verbinden vom Anschluss aus ziehen.</small>`;
+  pm.hidden=false;
+  const r=pm.getBoundingClientRect();pm.style.left=Math.min(cx+10,innerWidth-r.width-8)+'px';pm.style.top=Math.min(cy+10,innerHeight-r.height-8)+'px';
+  pm.onclick=e=>{const b=e.target.closest('[data-end]');if(!b)return;snap();c.props.ends=c.props.ends||{};
+    if(b.dataset.end===def)delete c.props.ends[pn];else c.props.ends[pn]=b.dataset.end;
+    if(!Object.keys(c.props.ends).length)delete c.props.ends;
+    pm.hidden=true;changed();foot('Anschluss '+(pt.lab||pn)+': '+opts.find(o=>o[0]===b.dataset.end)[1]+'.')};
+}
+document.addEventListener('pointerdown',e=>{if(!pm.hidden&&!e.target.closest('#portMenu'))pm.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')pm.hidden=true});
+
+/* ============ Konfigurationsfenster (Doppelklick) ============ */
+let CFG=null;
+const MUSKEL={'':'–',button:'Druckknopf',mushroom:'Pilztaster (Not-Aus)',lever:'Handhebel',selector:'Wahlschalter / Knebel',key:'Schlüsselschalter',pedal:'Fußpedal'};
+const MECHO={'':'–',roller:'Rollenhebel',idle:'Knickrollenhebel (Leerrücklauf)',plunger:'Fühlerstift / Stößel'};
+const PEO={'':'–',pilot:'Druckluft (Steuerdruck)',solenoid:'Elektromagnet'};
+const selH=(attr,o,v,dis)=>`<select ${attr}${dis?' disabled':''}>${Object.entries(o).map(([k,l])=>`<option value="${esc(k)}"${String(v)===k?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
+function openCfg(c){
+  if(mode!=='edit')return;
+  const p=JSON.parse(JSON.stringify(c.props));
+  CFG={c,p,cam:null};
+  if(c.type==='dv'){const m=marksOf(c.props.label)[0];CFG.cam={cyl:m?m.c.props.label:'',pos:m?m.pos:100}}
+  if(c.type==='cyl')p.marks=p.marks||[];
+  drawCfg();$('#dlgCfg').classList.add('open');
+}
+function cfgGenFields(c,p){
+  let h='';
+  for(const f of DEF[c.type].fields?DEF[c.type].fields({...c,props:p}):[]){
+    if(c.type==='cyl'&&(f.k==='stroke'||f.k==='x0'))continue;
+    const v=p[f.k];
+    if(f.t==='sel')h+=`<label>${esc(f.l)}${selH(`data-k="${f.k}"${f.bool?' data-bool="1"':''} data-re="1"`,f.o,v)}</label>`;
+    else if(f.t==='rng')h+=`<label>${esc(f.l)} <span class="hint" id="cv_${f.k}">${f.u==='%'?v:fmt2(v)} ${f.u}</span><input type="range" data-k="${f.k}" data-u="${f.u}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"></label>`;
+    else if(f.t==='chk')h+=`<label class="ck"><input type="checkbox" data-k="${f.k}"${v?' checked':''}> ${esc(f.l)}</label>`;
+    else if(f.t==='num')h+=`<label>${esc(f.l)} (${esc(f.u)})<input type="number" data-k="${f.k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"></label>`;
+    else h+=`<label>${esc(f.l)}<input type="text" data-k="${f.k}" value="${esc(v)}"></label>`;
+  }
+  return h;
+}
+function cfgNameSet(c,p){
+  return `<fieldset><legend>Komponentenbezeichnung</legend>
+    ${['sil','bom','node'].includes(c.type)?'':`<label>Kennzeichnung / Marke<input type="text" data-k="label" value="${esc(p.label)}"></label>`}
+    <label>Beschreibung<input type="text" value="${esc(c.type==='dv'?dvShort(p):bomDesc({...c,props:p}))}" disabled></label>
+    ${c.type==='bom'?'':`<label class="ck"><input type="checkbox" data-k="bom"${p.bom!==false?' checked':''}> Objekt erscheint in Stücklisten</label>`}
+  </fieldset>`;
+}
+function drawCfg(){
+  const{c,p}=CFG,n=c.type==='dv'?npos(p):0;
+  $('#cfgTitle').textContent=c.type==='dv'?'Ventil konfigurieren':(p.label?p.label+' – ':'')+PREMAP[c.pre].name+' – Eigenschaften';
+  let h='';
+  if(c.type==='dv'){
+    const L=p.left,R=p.right,two=n===2,diff=p.diff,impulse=isImp(p);
+    const rSpring=n===3||R==='spring'||R==='springAdj';
+    h+=`<div class="cfgGrid">
+    <fieldset><legend>Betätigung links</legend>
+      <label class="ck dis" title="Bei 3 Stellungen ist das Ventil automatisch federzentriert"><input type="checkbox" disabled${n===3?' checked':''}> Federrückgestellt</label>
+      <label>Muskelkraft${selH('data-side="L"',MUSKEL,MANUAL.has(L)?L:'')}</label>
+      <label class="ck${MANUAL.has(L)?'':' dis'}"><input type="checkbox" data-k="detent"${p.detent?' checked':''}${MANUAL.has(L)?'':' disabled'}> Raste (bleibt eingerastet)</label>
+      <label>Mechanisch${selH('data-side="L"',MECHO,MECH.has(L)?L:'')}</label>
+      <label>Pneumatisch / Elektrisch${selH('data-side="L"',PEO,L==='pilot'||L==='solenoid'?L:'')}</label>
+      ${L==='solenoid'?`<label>Name der Magnetspule<input type="text" data-k="coilL" value="${esc(p.coilL)}"></label>`:''}
+    </fieldset>
+    <fieldset><legend>Ventilkörper</legend>
+      <label>Wege / Schaltstellungen${selH('data-k="ways" data-re="1"',{'2/2':'2/2-Wegeventil','3/2':'3/2-Wegeventil','4/2':'4/2-Wegeventil','5/2':'5/2-Wegeventil','4/3':'4/3-Wegeventil','5/3':'5/3-Wegeventil'},p.ways,diff)}</label>
+      ${two&&(p.ways==='2/2'||p.ways==='3/2')?`<label>Ruhestellung${selH('data-k="normal" data-re="1"',{NC:'gesperrt (NC)',NO:'geöffnet (NO)'},p.normal)}</label>`:''}
+      ${n===3?`<label>Mittelstellung${selH('data-k="center" data-re="1"',{closed:'gesperrt',exhaust:'entlüftet',pressure:'belüftet (unter Druck)'},p.center)}</label>`:''}
+      ${impulse?`<label>Initialposition (Impulsventil)${selH('data-k="init" data-num="1" data-re="1"',{0:'links (geschaltet)',1:'rechts'},p.init??1)}</label>`:''}
+      ${(L==='pilot'||R==='pilot'||diff)?`<label>${diff?'Schaltdifferenz 12 – 10':'Schaltdruck der Steuerluft'} <span class="hint" id="cv_thr">${fmt2(p.thr)} bar</span><input type="range" data-k="thr" data-u="bar" min=".5" max="8" step=".1" value="${p.thr}"></label>`:''}
+    </fieldset>
+    <fieldset><legend>Betätigung rechts</legend>
+      ${diff?'<p class="hint">Differenzdruckventil: Steuerdrücke 12 und 10 werden verglichen, Feder einstellbar.</p>':`
+      <label class="ck${n===3?' dis':''}"><input type="checkbox" id="cfRS"${rSpring?' checked':''}${n===3?' disabled':''}> Federrückgestellt</label>
+      <label class="ck${rSpring&&n===2?'':' dis'}"><input type="checkbox" id="cfRA"${R==='springAdj'?' checked':''}${rSpring&&n===2?'':' disabled'}> Feder einstellbar</label>
+      <label>Muskelkraft${selH('data-side="R"',n===3?{'':'–',button:'Druckknopf',lever:'Handhebel'}:{'':'–',button:'Druckknopf'},R==='button'||R==='lever'?R:'')}</label>
+      <label>Pneumatisch / Elektrisch${selH('data-side="R"',PEO,R==='pilot'||R==='solenoid'?R:'')}</label>
+      ${R==='solenoid'?`<label>Name der Magnetspule<input type="text" data-k="coilR" value="${esc(p.coilR)}"></label>`:''}
+      <p class="hint">${n===3?'3 Stellungen: beidseitig federzentriert.':impulse?'Ohne Feder = Impulsventil (bleibt in der letzten Stellung).':'Mit Feder kehrt das Ventil in die Ruhestellung zurück.'}</p>`}
+    </fieldset></div>`;
+    if(MECH.has(L)){
+      const cyls=S.comps.filter(x=>x.type==='cyl'),o={'':'– keine Schaltmarke –'};cyls.forEach(x=>o[x.props.label]=x.props.label);
+      const cy=cyls.find(x=>x.props.label===CFG.cam.cyl),st=cy?.props.stroke||100;
+      h+=`<fieldset><legend>Betätigung durch den Zylinder (Schaltmarke)</legend>
+        <p class="hint" style="margin:0">Am Zylinder wird eine Schaltmarke mit dem Namen <b id="cfLblHint">${esc(p.label||'?')}</b> gesetzt. Erreicht die Kolbenstange die Marke, wird dieses Ventil betätigt.</p>
+        <div class="cfgGrid" style="grid-template-columns:repeat(${L==='idle'?3:2},minmax(0,1fr))">
+          <label>Zylinder${selH('id="cfCyl"',o,CFG.cam.cyl)}</label>
+          <label>Position der Marke <span class="hint" id="cfPosV">${CFG.cam.pos} % = ${Math.round(CFG.cam.pos/100*st)} mm</span><input type="range" id="cfPos" min="0" max="100" step="5" value="${CFG.cam.pos}"${cy?'':' disabled'}></label>
+          ${L==='idle'?`<label>Knickrolle wirkt beim${selH('data-k="camDir"',{aus:'Ausfahren',ein:'Einfahren'},p.camDir)}</label>`:''}
+        </div>
+        ${cyls.length?'':'<p class="hint" style="color:var(--red)">Es gibt noch keinen Zylinder in der Schaltung.</p>'}
+      </fieldset>`;
+    }
+    h+=`<div class="cfgGrid" style="grid-template-columns:minmax(0,1fr)">${cfgNameSet(c,p)}</div>`;
+  }else if(c.type==='cyl'){
+    const st=p.stroke||100,vl=S.comps.filter(v=>v.type==='dv'&&MECH.has(v.props.left)).map(v=>v.props.label).filter(Boolean);
+    h+=`<div class="cfgGrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${cfgNameSet(c,p)}
+      <fieldset><legend>Kenndaten</legend>${cfgGenFields(c,p)}
+        <label>Maximaler Hub (mm)<input type="number" data-k="stroke" min="10" max="1000" step="10" value="${st}" data-re="1"></label>
+        <label>Kolbenstellung beim Start <span class="hint" id="cv_x0">${p.x0||0} %</span><input type="range" data-k="x0" data-u="%" min="0" max="100" step="5" value="${p.x0||0}"></label>
+      </fieldset></div>
+      <fieldset><legend>Betätigungsmarken (Schaltmarken)</legend>
+        <p class="hint" style="margin:0">Name der Marke = Kennzeichnung des Rollenhebel- oder Stößelventils (z. B. -BG1). Erreicht die Kolbenstange die Marke, wird das Ventil betätigt.</p>
+        <datalist id="dlMarks">${vl.map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
+        <table><thead><tr><th>Marke (Ventil)</th><th>Position</th><th>in mm</th><th></th></tr></thead><tbody>
+        ${p.marks.map((m,i)=>{const ok=vl.includes(m.n);return`<tr><td><input type="text" list="dlMarks" data-mn="${i}" value="${esc(m.n)}" style="${ok?'':'border-color:var(--red)'}"></td><td><input type="number" data-mp="${i}" min="0" max="100" step="5" value="${m.pos}" style="width:80px"> %</td><td id="mm${i}">${Math.round(m.pos/100*st)}</td><td><button data-mdel="${i}" aria-label="Marke entfernen">Entfernen</button></td></tr>`}).join('')}
+        </tbody></table>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cfAddMark">+ Marke hinzufügen</button>${vl.length?'':'<span class="hint" style="align-self:center">Tipp: Zuerst ein 3/2-Wegeventil mit Rollenhebel einfügen.</span>'}</div>
+        ${p.marks.some(m=>!vl.includes(m.n))?'<p class="hint" style="color:var(--red);margin:0">Rot umrandet: Es gibt kein Rollen-/Stößelventil mit dieser Kennzeichnung.</p>':''}
+      </fieldset>`;
+  }else{
+    h+=`<div class="cfgGrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">${cfgNameSet(c,p)}<fieldset><legend>Einstellungen</legend>${cfgGenFields(c,p)||'<p class="hint">Keine weiteren Einstellungen.</p>'}</fieldset></div>
+      <p class="hint" style="margin:0">${esc(PREMAP[c.pre].info||'')}</p>`;
+  }
+  $('#cfgBody').innerHTML=h;
+  bindCfg();cfgPreview();
+}
+function cfgPreview(){
+  const{c,p}=CFG,t={id:'cfgpv',type:c.type,pre:c.pre,props:p,x:0,y:0};initRt(t);
+  const g=geom(t),b=g.bbox;let ports='';
+  for(const q of g.ports){if(q.k==='ex')ports+=`<path class="ex" d="M${q.x-6},${q.y}L${q.x+6},${q.y}L${q.x},${q.y+9}Z"/>`;if(q.lab&&c.type!=='dv'&&c.type!=='cyl')ports+=tx(q.x+4,q.y+(q.d==='u'?12:-5),q.lab,'plab','start')}
+  const svg=DEF[c.type].draw(t,{sim:false,P:()=>0,coil:()=>0});
+  $('#cfgPrev').innerHTML=`<svg viewBox="${b.x-10} ${b.y-22} ${b.w+20} ${b.h+30}" width="${(b.w+20)*1.5}" height="${(b.h+30)*1.5}">${svg}${ports}${p.label?tx(b.x,b.y-6,p.label,'lbl','start'):''}</svg>`;
+}
+function normDv(p,k){
+  const n=npos(p);
+  if(n===3&&!RET3[p.right])p.right=RET3[p.left]?p.left:'pilot';
+  if(n===2&&!RET[p.right])p.right='spring';
+  if(k==='ways'&&n===2&&!['spring','springAdj','none'].includes(p.right)&&p.right!==p.left)p.right='spring';
+}
+function bindCfg(){
+  const{c,p}=CFG,B=$('#cfgBody');
+  B.querySelectorAll('[data-k]').forEach(el=>{
+    const k=el.dataset.k,ev=el.type==='range'||el.type==='text'||el.type==='number'?'input':'change';
+    el.addEventListener(ev,()=>{
+      let v=el.type==='checkbox'?el.checked:el.type==='range'||el.type==='number'||el.dataset.num?+el.value:el.value;
+      if(el.dataset.bool)v=v==='true';
+      p[k]=v;
+      if(c.type==='dv')normDv(p,k);
+      if(k==='label'&&$('#cfLblHint'))$('#cfLblHint').textContent=v||'?';
+      const u=$('#cv_'+k);if(u)u.textContent=(el.dataset.u==='%'?v:fmt2(v))+' '+el.dataset.u;
+      if(el.dataset.re||el.tagName==='SELECT'||el.type==='checkbox')drawCfg();else cfgPreview();
+    });
+  });
+  B.querySelectorAll('select[data-side]').forEach(el=>el.addEventListener('change',()=>{
+    const side=el.dataset.side,v=el.value,n=npos(p);
+    if(side==='L'){if(v){p.left=v;p.detent=['mushroom','selector','key'].includes(v)}}
+    else{if(v)p.right=v;else if(n===2)p.right=$('#cfRS')?.checked?'spring':'none'}
+    normDv(p,'left');drawCfg();
+  }));
+  const rs=$('#cfRS'),ra=$('#cfRA');
+  if(rs)rs.onchange=()=>{p.right=rs.checked?'spring':'none';drawCfg()};
+  if(ra)ra.onchange=()=>{p.right=ra.checked?'springAdj':'spring';drawCfg()};
+  const cy=$('#cfCyl'),cp=$('#cfPos');
+  if(cy)cy.onchange=()=>{CFG.cam.cyl=cy.value;drawCfg()};
+  if(cp)cp.oninput=()=>{CFG.cam.pos=+cp.value;const z=S.comps.find(x=>x.type==='cyl'&&x.props.label===CFG.cam.cyl);$('#cfPosV').textContent=`${cp.value} % = ${Math.round(cp.value/100*(z?.props.stroke||100))} mm`};
+  B.querySelectorAll('[data-mn]').forEach(el=>el.oninput=()=>{p.marks[+el.dataset.mn].n=el.value.trim();cfgPreview()});
+  B.querySelectorAll('[data-mn]').forEach(el=>el.onchange=()=>drawCfg());
+  B.querySelectorAll('[data-mp]').forEach(el=>el.oninput=()=>{const i=+el.dataset.mp;p.marks[i].pos=clamp(+el.value||0,0,100);$('#mm'+i).textContent=Math.round(p.marks[i].pos/100*(p.stroke||100));cfgPreview()});
+  B.querySelectorAll('[data-mdel]').forEach(el=>el.onclick=()=>{p.marks.splice(+el.dataset.mdel,1);drawCfg()});
+  const am=$('#cfAddMark');if(am)am.onclick=()=>{const used=new Set(p.marks.map(m=>m.n)),vl=S.comps.filter(v=>v.type==='dv'&&MECH.has(v.props.left)).map(v=>v.props.label).filter(l=>l&&!used.has(l));p.marks.push({n:vl[0]||'',pos:p.marks.length?0:100});drawCfg()};
+}
+function cfgOk(){
+  const{c,p}=CFG;snap();
+  const oldLabel=c.props.label;
+  if(c.type==='dv'&&!MECH.has(p.left)&&MECH.has(c.props.left)){}
+  c.props=p;
+  if(oldLabel!==p.label)renameMarks(oldLabel,p.label);
+  if(c.type==='dv'&&MECH.has(p.left)&&CFG.cam&&p.label){
+    for(const z of S.comps)if(z.type==='cyl')z.props.marks=(z.props.marks||[]).filter(m=>m.n!==p.label);
+    const z=S.comps.find(x=>x.type==='cyl'&&x.props.label===CFG.cam.cyl);
+    if(z){z.props.marks=z.props.marks||[];z.props.marks.push({n:p.label,pos:CFG.cam.pos})}
+  }
+  if(c.type==='cyl')p.marks=p.marks.filter(m=>m.n);
+  initRt(c);cleanTubes();
+  $('#dlgCfg').classList.remove('open');CFG=null;changed();foot('Einstellungen übernommen.');
+}
+$('#cfgOk').onclick=cfgOk;
+$('#cfgCancel').onclick=$('#cfgX').onclick=()=>{$('#dlgCfg').classList.remove('open');CFG=null};
+
+/* ============ Menü, Seitenleiste ============ */
+const menu=$('#menu');
+function closeMenu(){menu.hidden=true;$('#bMenu').setAttribute('aria-expanded','false')}
+$('#bMenu').onclick=e=>{e.stopPropagation();const o=menu.hidden;menu.hidden=!o;$('#bMenu').setAttribute('aria-expanded',String(o))};
+document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!e.target.closest('.mwrap'))closeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();document.querySelectorAll('.dlg.open').forEach(d=>d.classList.remove('open'))}});
+const MENU={prev:()=>{if(!PREV)return;setMode('edit');snap();loadState(JSON.parse(PREV));sel=null;changed();updMenu();foot('Letzte Schaltung wiederhergestellt.')},pfx:openPfx,new:newCircuit,save:openSave,print:openPrint,bom:addBom,lbl:()=>{setMode('edit');relabel(S.lbl==='iec'?'classic':'iec')}};
+menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;closeMenu();if(b.dataset.ex!==undefined)loadEx(+b.dataset.ex);else MENU[b.dataset.m]?.()});
+function updMenu(){$('#mLbl').innerHTML=S.lbl==='iec'?'Kennzeichnung: DIN EN IEC 81346-2 (-SJ1)<br><small>→ auf klassisch (1S1) umstellen</small>':'Kennzeichnung: klassisch (1S1)<br><small>→ auf DIN EN IEC 81346-2 (-SJ1) umstellen</small>'}
+function openPfx(){
+  $('#pfxBody').innerHTML='<table><thead><tr><th>Bauteilgruppe</th><th>Kennbuchstaben</th></tr></thead><tbody>'+PFX_CATS.map(([k,l,d])=>`<tr><td>${esc(l)}</td><td><input type="text" data-pfx="${k}" value="${esc(PFX[k])}" maxlength="3" style="width:80px;text-transform:uppercase"> <small>Standard: ${d}</small></td></tr>`).join('')+'</tbody></table>';
+  $('#dlgPfx').classList.add('open');
+}
+$('#pfxDef').onclick=()=>document.querySelectorAll('[data-pfx]').forEach(i=>i.value=PFX_DEF[i.dataset.pfx]);
+$('#pfxCancel').onclick=()=>$('#dlgPfx').classList.remove('open');
+$('#pfxOk').onclick=()=>{document.querySelectorAll('[data-pfx]').forEach(i=>{const v=i.value.trim().toUpperCase().replace(/[^A-Z]/g,'');PFX[i.dataset.pfx]=v||PFX_DEF[i.dataset.pfx]});
+  try{localStorage.setItem('pneusim-pfx',JSON.stringify(PFX))}catch(e){}
+  $('#dlgPfx').classList.remove('open');setMode('edit');relabel('iec')};
+function setSide(o){$('main').classList.toggle('open',o);$('#bSide').setAttribute('aria-expanded',String(o));$('#bSide').textContent=o?'Eigenschaften ◂':'Eigenschaften ▸';$('#bSide').classList.toggle('on',o)}
+$('#bSide').onclick=$('#sideTab').onclick=()=>setSide(!$('main').classList.contains('open'));
+cv.addEventListener('dblclick',()=>{if(mode!=='edit')foot('Zum Konfigurieren zuerst die Simulation stoppen („Bearbeiten“).')});
+function addBom(){
+  setMode('edit');
+  const ex=S.comps.find(c=>c.type==='bom');
+  if(ex){sel={c:ex.id};render();showProps();stage.scrollTo({left:ex.x*zoom-60,top:ex.y*zoom-60});foot('Die Schaltung hat bereits eine Stückliste (markiert).');return}
+  const bb=scene().bb,x=bb[0]>1e8?80:bb[0],y=bb[0]>1e8?80:bb[3]+40;
+  snap();const c=addComp('bom',x,Math.min(y,WH-200));sel={c:c.id};changed();
+  stage.scrollTo({left:c.x*zoom-60,top:c.y*zoom-80});foot('Stückliste eingefügt. Sie aktualisiert sich automatisch und lässt sich verschieben.');
+}
+
+/* ============ Dateien, Drucken ============ */
+let DL=null;
+function updDL(){$('#bFileSave').hidden=!DL;$('#bPrintFile').disabled=!DL;$('#bSvgFile').disabled=!DL;
+  $('#printMsg').textContent=DL?'Die gespeicherte Druckdatei im Browser öffnen – der Druckdialog startet automatisch. Dort lässt sich auch „Als PDF speichern“ wählen.':'Dateien lassen sich in dieser Ansicht nicht speichern. Öffne die Seite direkt auf claude.ai, um die Druckdatei zu speichern.'}
+try{window.claude?.use?.('downloads')?.then(d=>{DL=d;updDL()},()=>{})}catch(e){}
+const fname=ext=>((S.meta?.title||'Schaltplan').replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'Schaltplan')+'.'+ext;
+async function dl(name,data,el){if(!DL)return;try{await DL.save({filename:name,data});el.textContent='Gespeichert: '+name}catch(e){el.textContent=e?.code==='declined'?'Speichern abgebrochen.':'Speichern war nicht möglich ('+(e?.code||'Fehler')+').'}}
+const PSTYLE='.s{stroke:#111;stroke-width:1.5;fill:none;stroke-linejoin:round;stroke-linecap:round}.bx{fill:#fff}.f{fill:#111;stroke:none}.d{stroke-dasharray:4 3}.t{font:10.5px Arial,Helvetica,sans-serif;fill:#111;stroke:none}.sm{font-size:9.5px;fill:#444}.lbl{font:700 11px Arial,Helvetica,sans-serif;fill:#111}.tube{fill:none;stroke:#111;stroke-width:1.4;stroke-linejoin:round}.tube-hit,.hit{display:none}.jn{fill:#111}.ex{fill:none;stroke:#111;stroke-width:1.3}.mark{stroke:#c00;stroke-width:2}.bomh{fill:#e6e6e6;stroke:none}.bomt{font-weight:700}.bl{stroke-width:.7}.plab{font:9.5px Arial,Helvetica,sans-serif;fill:#444}.mush{fill:#e4002b;fill-opacity:.85}.tb{font:11px Arial,Helvetica,sans-serif;fill:#111}.tbs{font:8.5px Arial,Helvetica,sans-serif;fill:#555}.tbb{font:700 15px Arial,Helvetica,sans-serif;fill:#111}';
+function sheet(){
+  const m=S.meta||{},land=$('#pO').value!=='p',W=land?1123:794,H=land?794:1123,M=28,tbH=64;
+  const keepSel=sel;sel=null;const sc=scene({print:true});sel=keepSel;
+  let bb=sc.bb.slice(),extra='';if(bb[0]>bb[2])bb=[0,0,200,100];
+  if($('#pB').checked&&S.comps.length&&!S.comps.some(c=>c.type==='bom')){
+    const b=bomSvg(bomRows()),bx=land?bb[2]+40:bb[0],by=land?bb[1]+16:bb[3]+30;
+    extra=`<g transform="translate(${bx},${by})">${b.s}</g>`;bb[2]=Math.max(bb[2],bx+b.W);bb[3]=Math.max(bb[3],by+b.H);
+  }
+  const aw=W-2*M-24,ah=H-2*M-tbH-34,cw=bb[2]-bb[0],ch=bb[3]-bb[1],k=Math.min(aw/cw,ah/ch,1.25);
+  const ox=M+12+(aw-cw*k)/2-bb[0]*k,oy=M+12+(ah-ch*k)/2-bb[1]*k;
+  const tw=470,tx0=W-M-tw,ty0=H-M-tbH,c1=tx0+230,c2=tx0+360;
+  const t=(x,y,v,c)=>`<text x="${x}" y="${y}" class="${c}">${esc(v)}</text>`;
+  const tb=`<rect x="${tx0}" y="${ty0}" width="${tw}" height="${tbH}" fill="#fff" stroke="#111" stroke-width="1.2"/><line x1="${tx0}" y1="${ty0+34}" x2="${tx0+tw}" y2="${ty0+34}" stroke="#111"/><line x1="${c1}" y1="${ty0+34}" x2="${c1}" y2="${ty0+tbH}" stroke="#111"/><line x1="${c2}" y1="${ty0+34}" x2="${c2}" y2="${ty0+tbH}" stroke="#111"/>`
+    +t(tx0+6,ty0+11,'Titel','tbs')+t(tx0+6,ty0+28,m.title||'','tbb')+t(tx0+tw-6,ty0+11,'Pneumatik · DIN ISO 1219','tbs').replace('<text','<text text-anchor="end"')
+    +t(tx0+6,ty0+45,'Name','tbs')+t(tx0+6,ty0+59,m.name||'','tb')+t(c1+6,ty0+45,'Klasse','tbs')+t(c1+6,ty0+59,m.klasse||'','tb')+t(c2+6,ty0+45,'Datum','tbs')+t(c2+6,ty0+59,m.datum||'','tb');
+  return{land,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><style>${PSTYLE}</style><rect width="${W}" height="${H}" fill="#fff"/><rect x="${M}" y="${M}" width="${W-2*M}" height="${H-2*M}" fill="none" stroke="#111" stroke-width="1.2"/><g transform="translate(${ox.toFixed(1)},${oy.toFixed(1)}) scale(${k.toFixed(3)})">${sc.T}${sc.C}${sc.Q}${extra}</g>${tb}</svg>`};
+}
+function openPrint(){
+  setMode('edit');const m=S.meta=S.meta||{};
+  if(!m.datum)m.datum=new Date().toLocaleDateString('de-DE');
+  $('#pT').value=m.title||'';$('#pN').value=m.name||'';$('#pK').value=m.klasse||'';$('#pD').value=m.datum||'';
+  updDL();prevPrint();$('#dlgPrint').classList.add('open');
+}
+function prevPrint(){$('#pPrev').innerHTML=sheet().svg}
+[['pT','title'],['pN','name'],['pK','klasse'],['pD','datum']].forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{S.meta[k]=e.target.value;save();prevPrint()}));
+$('#pO').onchange=$('#pB').onchange=prevPrint;
+$('#bClosePrint').onclick=()=>$('#dlgPrint').classList.remove('open');
+$('#bPrintFile').onclick=()=>{const{svg,land}=sheet();dl(fname('html'),`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(S.meta?.title||'Schaltplan')}</title><style>@page{size:A4 ${land?'landscape':'portrait'};margin:0}html,body{margin:0;background:#777}svg{display:block;width:${land?'297mm':'210mm'};height:${land?'210mm':'297mm'};margin:0 auto;background:#fff}@media print{html,body{background:#fff}}</style></head><body>${svg}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),400))<\/script></body></html>`,$('#printMsg'))};
+$('#bSvgFile').onclick=()=>dl(fname('svg'),sheet().svg,$('#printMsg'));
+
+/* ============ Beispiele ============ */
+const EX=[
+ ['Direkte Ansteuerung – einfachwirkender Zylinder',()=>{
+   const z=addComp('cyl1',120,100),v=addComp('p3',80,260),q=addComp('src',140,420);
+   connect(q,'1',v,'1');connect(v,'2',z,'A');
+ },'Taster -SJ1 drücken und halten: Der Zylinder fährt aus. Loslassen: Die Feder fährt ihn zurück.'],
+ ['Indirekte Ansteuerung mit 5/2-Impulsventil und Abluftdrosselung',()=>{
+   const z=addComp('cyl2',260,60),t1=addComp('p35',274,180),t2=addComp('p35',366,180),v=addComp('p22',230,290),s1=addComp('p3',60,420),s2=addComp('p3',440,420),q=addComp('src',320,580);
+   connect(t1,'2',z,'A');connect(t2,'2',z,'B');connect(v,'4',t1,'1');connect(v,'2',t2,'1');connect(s1,'2',v,'pL');connect(s2,'2',v,'pR');connect(q,'1',s1,'1');connect(q,'1',v,'1');connect(q,'1',s2,'1');
+ },'-SJ1 kurz drücken: Zylinder fährt aus und bleibt draußen (Impulsventil speichert). -SJ2: einfahren. Drosseln -RN1/-RN2 verstellen = Geschwindigkeit ändern.'],
+ ['UND: Zweihandsteuerung, indirekt (Zweidruckventil)',()=>{
+   const z=addComp('cyl2',330,60,{label:'-MM1'}),v=addComp('p21',300,250,{label:'-QM1'}),q2=addComp('src',440,400,{label:'-'+PFX.src+'2'}),a=addComp('p31',230,380,{label:'-KH1'}),
+     s1=addComp('p3',110,480,{label:'-SJ1'}),s2=addComp('p3',290,480,{label:'-SJ2'}),s0=addComp('p4',180,620,{label:'-SJ0'}),q1=addComp('src',232,780,{label:'-'+PFX.src+'1'});
+   connect(v,'4',z,'A');connect(v,'2',z,'B');connect(q2,'1',v,'1');connect(a,'2',v,'pL');connect(s1,'2',a,'a');connect(s2,'2',a,'b');
+   connect(s0,'2',s1,'1');connect(s0,'2',s2,'1');connect(q1,'1',s0,'1');
+ },'Der Zylinder -MM1 fährt nur aus, wenn -SJ1 UND -SJ2 gedrückt sind. Umschalt-Taste gedrückt halten und -SJ1 und -SJ2 anklicken. -SJ0 (in Ruhe offen) unterbricht die Versorgung.'],
+ ['ODER: Ansteuerung von zwei Stellen (Wechselventil)',()=>{
+   const z=addComp('cyl2',330,60,{label:'-MM1'}),v=addComp('p21',300,250,{label:'-QM1'}),q2=addComp('src',440,400,{label:'-'+PFX.src+'2'}),a=addComp('p30',230,380,{label:'-KH1'}),
+     s1=addComp('p3',110,480,{label:'-SJ1'}),s2=addComp('p3',290,480,{label:'-SJ2'}),s0=addComp('p4',180,620,{label:'-SJ0'}),q1=addComp('src',232,780,{label:'-'+PFX.src+'1'});
+   connect(v,'4',z,'A');connect(v,'2',z,'B');connect(q2,'1',v,'1');connect(a,'2',v,'pL');connect(s1,'2',a,'a');connect(s2,'2',a,'b');
+   connect(s0,'2',s1,'1');connect(s0,'2',s2,'1');connect(q1,'1',s0,'1');
+ },'Der Zylinder -MM1 fährt aus, wenn -SJ1 ODER -SJ2 gedrückt ist. Das Wechselventil -KH1 sperrt jeweils den drucklosen Eingang.'],
+ ['Zweihandsteuerung mit Zeitüberwachung und Stückliste',()=>{
+   const z=addComp('cyl2',620,40,{label:'-MM1'}),q2v=addComp('p21',590,200,{label:'-QM2'}),q2=addComp('src',700,330,{label:'-'+PFX.src+'2'}),
+     k5=addComp('p30',480,290,{label:'-KH5'}),q1v=addComp('p15',300,340,{label:'-QM1'}),k4=addComp('p31',620,380,{label:'-KH4'}),
+     n1=addComp('node',760,130),k2=addComp('p31',420,480,{label:'-KH2'}),k3=addComp('p47',160,400,{label:'-KH3',t:1}),
+     n2=addComp('node',60,510),k1=addComp('p30',270,560,{label:'-KH1'}),s1=addComp('p3',150,660,{label:'-SJ1'}),s2=addComp('p3',390,660,{label:'-SJ2'}),
+     s0=addComp('p4',240,800,{label:'-SJ0'}),q1=addComp('src',292,920,{label:'-'+PFX.src+'1'});
+   connect(q2v,'4',z,'A');connect(q2v,'2',z,'B');connect(q2,'1',q2v,'1');connect(k5,'2',q2v,'pL');
+   connect(q1v,'2',k5,'a');connect(k4,'2',k5,'b');connect(z,'A',n1,'1');connect(n1,'1',k4,'b');
+   connect(k2,'2',q1v,'1');connect(k2,'2',k4,'a');connect(k3,'2',q1v,'pL');
+   connect(k3,'12',n2,'1');connect(n2,'1',k3,'1');connect(k1,'2',n2,'1');
+   connect(s1,'2',k1,'a');connect(s1,'2',k2,'a');connect(s2,'2',k1,'b');connect(s2,'2',k2,'b');
+   connect(s0,'2',s1,'1');connect(s0,'2',s2,'1');connect(q1,'1',s0,'1');
+   addComp('bom',560,800);
+ },'Beide Taster müssen innerhalb von 1 s gedrückt werden, sonst sperrt das Zeitglied -KH3 über -QM1. Umschalt-Taste gedrückt halten und -SJ1 und -SJ2 kurz hintereinander anklicken. Selbsthaltung über -KH4, solange beide gedrückt sind.'],
+ ['Automatischer Hin- und Rücklauf (Rollenhebelventile)',()=>{
+   const z=addComp('cyl2',330,60,{label:'-MM1'}),v=addComp('p22',290,240,{label:'-QM1'}),a=addComp('p31',190,360,{label:'-KH1'}),s0=addComp('p7',40,460,{label:'-SJ1'}),s1=addComp('p10',230,460,{label:'-BG1',camPos:0,camCyl:'-MM1'}),s2=addComp('p10',470,420,{label:'-BG2',camPos:100,camCyl:'-MM1'}),q=addComp('src',360,620,{label:'-'+PFX.src+'1'});
+   connect(v,'4',z,'A');connect(v,'2',z,'B');connect(a,'2',v,'pL');connect(s2,'2',v,'pR');connect(s0,'2',a,'a');connect(s1,'2',a,'b');for(const x of[s0,s1,s2,v])connect(q,'1',x,'1');
+ },'Wahlschalter -SJ1 einrasten: Der Zylinder pendelt selbstständig. -BG1 (eingefahren) und -BG2 (ausgefahren) werden vom Zylinder betätigt (rote Marken).'],
+ ['Zeitverzögerung beim Ausfahren',()=>{
+   const z=addComp('cyl2',330,60,{label:'-MM1'}),v=addComp('p21',290,240,{label:'-QM1'}),d=addComp('p47',140,330,{t:2,label:'-KH1'}),s=addComp('p7',60,470,{label:'-SJ1'}),q=addComp('src',330,620,{label:'-'+PFX.src+'1'});
+   connect(v,'4',z,'A');connect(v,'2',z,'B');connect(d,'2',v,'pL');connect(s,'2',d,'12');for(const x of[v,d,s])connect(q,'1',x,'1');
+ },'Wahlschalter -SJ1 einrasten: Erst nach 2 s schaltet das Zeitventil -KH1 und der Zylinder fährt aus. Zeit rechts unter „Eigenschaften“ verstellen.'],
+ ['Druckabhängiges Zurückfahren (Druckschaltventil)',()=>{
+   const z=addComp('cyl2',330,60,{load:1.5,label:'-MM1'}),v=addComp('p22',290,240,{label:'-QM1'}),ps=addComp('p44',470,330,{thr:4,label:'-KH1'}),r=addComp('p10',480,480,{label:'-BG1',camPos:100,camCyl:'-MM1'}),m=addComp('mano',590,150,{label:'-PG1'}),s=addComp('p3',60,420,{label:'-SJ1'}),q=addComp('src',330,640,{label:'-'+PFX.src+'1'});
+   connect(v,'4',z,'A');connect(v,'2',z,'B');connect(s,'2',v,'pL');connect(ps,'2',v,'pR');connect(z,'A',ps,'pL');connect(m,'1',z,'A');connect(r,'2',ps,'1');for(const x of[v,r,s])connect(q,'1',x,'1');
+ },'-SJ1 kurz drücken: Der Zylinder fährt aus. Erst in der Endlage (-BG1) UND bei über 4 bar an A schaltet das Druckschaltventil -KH1 zurück. Schaltdruck über 6 bar stellen: Der Zylinder bleibt draußen.'],
+ ['Vakuumtechnik: Ejektor mit Sauger',()=>{
+   const e=addComp('p50',340,200),c=addComp('cup',340,60),m=addComp('mano',460,90,{label:'-PG1'}),v=addComp('p7',190,300,{label:'-SJ1'}),q=addComp('src',250,460,{label:'-'+PFX.src+'1'});
+   connect(e,'U',c,'1');connect(m,'1',e,'U');connect(v,'2',e,'1');connect(q,'1',v,'1');
+ },'Wahlschalter -SJ1 einrasten: Der Ejektor erzeugt Vakuum, der Sauger hält das Teil (Leitung wird grün).'],
+];
+$('#exList').innerHTML=EX.map((x,i)=>`<button data-ex="${i}">${i+1}. ${esc(x[0])}</button>`).join('');
+function loadEx(i,quiet){setMode('edit');if(!quiet)snap();S={comps:[],tubes:[],next:1,lbl:'iec',meta:{title:EX[i][0]}};EX[i][1]();migrateCams();for(const c of S.comps)initRt(c);sel=null;changed();updMenu();foot(EX[i][2]);
+  if(!quiet)stage.scrollTo(0,0)}
+
+/* ============ Start ============ */
+function start(d){
+  setZoom(1);buildLib();
+  let ok=false;
+  if(d?.S){try{loadState(d.S);ok=S.comps.length>0}catch(e){}}
+  try{const t=localStorage.getItem('pneusim-v1');if(t){const o=JSON.parse(t);if(o.comps?.length)PREV=t}}catch(e){}
+  if(!ok){S={comps:[],tubes:[],next:1,lbl:'iec',meta:{}}}
+  $('#mPrev').hidden=!PREV;
+  setSide(false);updMenu();updDL();updSnd();
+  setMode('edit');
+  if(!ok)foot(PREV?'Neues Dokument. Die zuletzt bearbeitete Schaltung findest du unter Datei → „Letzte Schaltung wiederherstellen“.':'Neues Dokument – links ein Bauteil auswählen.');
+}
+window.claude?.hot?.snapshot?.(()=>({S:ser()}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
